@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <!-- Neutral grey holds the picture still. Red and green encode offsets on each axis. -->
+  <path fill="#808080" d="M0 0h100v100H0z"/>
+  <path fill="#dc9480" d="M5 12h14v7H5z M26 34h12v12H26z M45 49h11v7H45z M18 64h12v11H18z M74 77h17v9H74z"/>
+  <path fill="#216780" d="M17 17h8v9h-8z M38 32h19v7H38z M12 52h17v10H12z M46 76h16v8H46z M84 26h11v13H84z"/>
+  <path fill="#a1bc80" d="M60 9h9v11h-9z M57 39h10v10H57z M30 62h8v8h-8z M62 71h13v6H62z M22 86h9v7h-9z"/>
+  <path fill="#4fa680" d="M33 23h13v9H33z M8 39h8v6H8z M32 48h9v8h-9z M67 55h15v11H67z M35 79h8v8h-8z"/>
+</svg>

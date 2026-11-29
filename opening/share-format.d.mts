@@ -1,0 +1,11 @@
+import {musicProviders} from './music-providers.mjs';
+export type Provider=keyof typeof musicProviders;
+export type SharedTrack={provider:Provider;id:string;title:string;artist:string;album:string;ms:number;albumId?:string;audioId?:string};
+export type ShareGroup={name:string;tracks:SharedTrack[]};
+export type ProfileKey='code'|'sex'|'age'|'nationality'|'occupation';
+export type MusicShare={format:'strata.music';version:1;title:string;author:string;note:string;fields:Partial<Record<ProfileKey,string>>;groups:ShareGroup[]};
+export const shareLimit:number;
+export const profileLabels:Record<ProfileKey,string>;
+export function shareTrack(value:unknown):SharedTrack;
+export function shareGroup(value:unknown):ShareGroup;
+export function readShare(value:unknown):MusicShare;

@@ -1,0 +1,91 @@
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import './button-label.css';
+@import './surface.css';
+
+:root {
+  font: 500 16px Barlow, 'Microsoft YaHei', sans-serif;
+  color: #131921;
+  background: var(--surface-white);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+#opening { min-height: 100svh; display: grid; }
+#opening[data-state=overview] {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100svh;
+  z-index: 9; /* Keep the welcome frame above the terminal navigation during the dissolve. */
+}
+#cinema-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 200px;
+  background: var(--surface-lighting) var(--surface-white);
+  touch-action: manipulation;
+}
+#cine-svg, #boot-field, #boot-trail, #labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#cine-svg { fill: #11151d; color: #131a24; }
+#cine-svg foreignObject canvas { background: var(--surface-lighting) no-repeat var(--surface-white); }
+#welcome-corners { position: absolute; inset: 0; pointer-events: none; }
+#opening[data-state=profile] #welcome-corners,
+#opening[data-state=profile] #boot-trail { display: none; }
+#welcome-corners canvas {
+  position: absolute; width: min(37%, 590px); height: min(38%, 390px);
+  mask-image: radial-gradient(ellipse 105% 108% at var(--edge), #000 35%, #000e 58%, transparent 100%);
+}
+#welcome-corners canvas:nth-child(1) { top: 0; left: 0; --edge: top left; }
+#welcome-corners canvas:nth-child(2) { top: 0; right: 0; --edge: top right; }
+#welcome-corners canvas:nth-child(3) { bottom: 0; left: 0; --edge: bottom left; }
+#welcome-corners canvas:nth-child(4) { bottom: 0; right: 0; --edge: bottom right; }
+.voice-caption-layer {
+  position: absolute; inset: 0; container-type: size; pointer-events: none;
+}
+.voice-caption-group {
+  /* Match the centred SVG's 1000 × 563.5 viewBox even when it is letterboxed. */
+  position: absolute; top: 50%; right: calc(50% + min(13.4cqw, 23.78cqh)); left: max(9px, 1.9cqw);
+  transform: translateY(-50%); font-size: clamp(13px, min(1.65cqw, 2.93cqh), 34px);
+}
+#voice-caption {
+  min-height: 1.45em; margin: 0; transform: scaleX(.94); transform-origin: right center;
+  color: #790710; font-family: 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  font-weight: 300; line-height: 1.45; letter-spacing: .13em; text-align: right; text-wrap: balance;
+}
+#labels { opacity: 0; font-family: 'Barlow Condensed', 'Microsoft YaHei', sans-serif; }
+.brand, .unit { position: absolute; left: 2.3%; }
+.brand { top: 3.7%; display: flex; align-items: baseline; gap: .28em; font-size: clamp(12px, 1.45vw, 28px); }
+.brand b { font: 700 1.54em Barlow, sans-serif; letter-spacing: -.045em; }
+.unit { bottom: 3.5%; font-size: clamp(10px, 1.15vw, 22px); line-height: 1.4; }
+button { color: #344451; background: transparent; border: 0; padding: 12px; cursor: pointer; font: inherit; font-size: 14px; }
+button:hover { color: #131921; background: #dfe6ed; }
+button:focus-visible { outline: 2px solid #7d1a31; outline-offset: -2px; }
+.scene-controls {
+  position: absolute; z-index: 3; top: max(12px, 3svh, env(safe-area-inset-top));
+  right: max(14px, 2.5vw, env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px;
+}
+.scene-controls button {
+  min-height: 54px; padding: 5px 10px 5px 16px; text-align: left;
+  background: linear-gradient(#901d30, #901d30) left center / 3px 29px no-repeat;
+  font-size: clamp(17px, 1.5vw, 26px); color: #27323b;
+}
+.scene-controls button:hover, .scene-controls button:focus-visible { background-color: #ffffff91; color: #86192c; }
+.cue-controls { position: absolute; z-index: 3; left: max(16px, 2.3vw); bottom: max(76px, 9vh); }
+.cue-controls button { font-size: 12px; text-align: left; min-height: 44px; padding: 5px 10px; border-left: 2px solid #901d30; }
+#media-status { font-size: 12px; }
+#media-status:empty { display: none; }
+@media (max-width: 620px) {
+  .brand, .unit { left: 4%; }
+  .scene-controls { top: max(10px, env(safe-area-inset-top)); gap: 2px; }
+  .scene-controls button { min-height: 48px; padding-inline: 12px; }
+  .cue-controls { bottom: 14px; }
+  #opening:not([data-state=profile]) .cue-controls { bottom: 64px; }
+}

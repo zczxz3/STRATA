@@ -1,0 +1,124 @@
+html[data-field="dark"] {
+  color-scheme: dark;
+  --field-floor: #060708;
+  --field-document: #050506;
+  --field-panel: #0c0e10;
+  --field-raised: #1b1e21;
+  --field-ink: #f1f3f2;
+  --field-type: #f6f6f4;
+  --field-muted: #b9c1c4;
+  --field-accent: #ff747e;
+  --field-rule: #ffffff38;
+  --surface-white: var(--field-floor);
+  --surface-lighting: linear-gradient(116deg,#131719,#0a0c0e 55%,#101416);
+  --ink: var(--field-ink);
+  --red: var(--field-accent);
+  color: var(--field-ink);
+}
+html[data-field="light"] {
+  color-scheme: light;
+  --field-floor: #f4f5f4;
+  --field-document: #fbfbfa;
+  --field-panel: #f8f9f9;
+  --field-raised: #e4e7e7;
+  --field-ink: #202629;
+  --field-type: #151719;
+  --field-muted: #505a60;
+  --field-accent: #921b2c;
+  --field-rule: #222a2f3d;
+}
+button.field-switch {
+  display: inline-flex; gap: .5em; align-items: center; justify-content: center;
+  min-height: 40px; padding: 4px 10px; border: 0; background: transparent;
+  color: inherit; font: 600 13px/1.2 Barlow, "Microsoft YaHei", sans-serif;
+  white-space: nowrap; cursor: pointer;
+}
+.field-switch::before {
+  content: ""; width: .85em; height: .85em; flex: none; border-radius: 50%;
+  border: 1px solid currentColor; background: linear-gradient(90deg,currentColor 50%,transparent 50%);
+}
+button.field-switch:hover { color: var(--field-accent); }
+.record-tools { display: flex; align-items: center; align-self: flex-start; gap: 2px; }
+@media (max-width: 640px) {
+  .record-tools { flex-direction: column; align-items: flex-end; }
+  .record-sheet .record-tools button { min-height: 36px; padding: 4px; }
+}
+
+/* In the reading views the paper, ink and reflected type change together. */
+html[data-field=light] .record-plane {
+  --type-reflection: -.11em .45em .18em rgb(32 116 116 / .32), -.17em .59em .27em rgb(35 110 110 / .14);
+}
+html[data-field=light] .record-sheet { --signal-fill:#e65e65; --glass:#277f80; }
+html[data-field=light] .record-sheet :is(input:not([type=checkbox]),textarea):focus-visible {
+  background-image:linear-gradient(100deg,#f4dadd,transparent 96%);caret-color:var(--field-accent);
+}
+html[data-field=light] .record-sheet .album-note-editor textarea { background-color:#ecefee;color:var(--field-ink); }
+html[data-field=light] .file-marks button[aria-pressed=true] { color:var(--field-accent); }
+html[data-field=light] .share-cover::before { filter:grayscale(1);mix-blend-mode:multiply; }
+html[data-field=light] .share-dialog input[type=checkbox]:is(:checked,:indeterminate) { background:#272c2e;color:white; }
+
+/* Native controls and HUDs share the ink, paper and accent of the active field. */
+html[data-field=dark] .terminal-home {
+  --paper:var(--field-floor); --ink:var(--field-ink); --accent:var(--field-accent); --rule:var(--field-rule);
+}
+html[data-field=dark] .receipt-map {
+  background:radial-gradient(ellipse at 35% 30%,#191e21,#0b0d0f 63%,#070809);
+}
+html[data-field=dark] .zones-page {
+  background:radial-gradient(ellipse at 49% 48%,#1b2022 0%,#111517 43%,#080a0c 86%);
+}
+html[data-field=dark] .zone-caption { color:var(--field-ink);text-shadow:0 1px 5px #080a0b,0 0 10px #080a0b; }
+html[data-field=dark] :is(.zone-cluster small,.zone-rename) { color:var(--field-accent); }
+html[data-field=dark] :is(.zone-action,.map-controls,.zone-rename,.zone-retry,.online-qr) {
+  background:var(--field-panel);border-color:var(--field-rule);
+}
+html[data-field=dark] :is(.map-controls button,.zone-rename):is(:hover,:focus-visible) { background:var(--field-raised); }
+html[data-field=dark] .zones-page .zone-caption {gap:1px}
+html[data-field=dark] .zones-page .zone-rename {
+  background:transparent;border-color:transparent;color:#9fa9ac;
+}
+html[data-field=dark] .zones-page .zone-rename:is(:hover,:focus-visible) {
+  background:var(--field-raised);border-color:var(--field-rule);color:var(--field-accent);
+}
+html[data-field=dark] .zones-page .zone-marker[data-empty]::before {border-color:var(--field-accent)}
+html[data-field=dark] :is(.map-foot p,.source-line small,.source-record dt small,.online-account>span,.online-status,.online-song span,.online-list span:last-child) { color:var(--field-muted); }
+html[data-field=dark] .online-panel :is(input,select,button) { background-color:var(--field-raised);border-color:var(--field-rule); }
+html[data-field=dark] .online-panel :is(.online-switch button,.online-search-kinds button,.online-list) { background:transparent; }
+html[data-field=dark] .online-search button[type=submit] { background:#941827;color:white; }
+
+html[data-field=dark] .music-deck::before { opacity:.17; }
+html[data-field=dark] :is(.spectrum-key,.amplitude,.frequencies,.transport-time span,#duration,.level label span,#player-status,#source-format,.file-notice,.caption-tools label,#caption-status,.caption-row) {color:var(--field-muted)}
+html[data-field=dark] :is(.caption-tools h2,.console,.music-deck .file-link) {color:var(--field-ink)}
+html[data-field=dark] :is(.caption-tools select,.caption-tools button,.caption-row:has(button:hover)) {color:var(--field-ink);background:var(--field-raised)}
+html[data-field=dark] .main-keys :is(#toggle,[aria-pressed=true]) {background:#941827;border-color:#b73945}
+html[data-field=dark] #identity-profile { --ink:var(--field-accent); }
+html[data-field=dark] #identity-scan,
+html[data-field=dark] .receipt-profile::before {filter:invert(1) grayscale(1);mix-blend-mode:screen}
+html[data-field=dark] :is(#identity-actions button,#identity-form input,#identity-terminal,.scene-controls button,.cue-controls button,#voice-caption,#developer-access) {color:var(--field-ink)}
+html[data-field=dark] :is(.scene-controls button,.cue-controls button,#developer-access,#identity-actions button,#identity-terminal):is(:hover,:focus-visible) {background-color:var(--field-raised);color:var(--field-accent)}
+html[data-field=dark] :is(#identity-notice,.identity-field label small) {color:var(--field-muted)}
+html[data-field=dark] .redacted {background-color:#d3d8d8}
+html[data-field=dark] #identity-form input {caret-color:var(--field-accent)}
+html[data-field=dark] #cine-svg {fill:var(--field-ink);color:var(--field-ink)}
+html[data-field=dark] #cs-note rect {fill:var(--field-panel)}
+html[data-field=dark] :is(#cs-logo-line,#cs-welcome) {stroke:var(--field-ink)}
+.has-page-navigation .scene-controls .field-switch {display:none}
+
+html[data-field=dark] dialog.receipt-dialog {
+  --receipt-red:var(--field-accent);--receipt-ink:var(--field-ink);background:var(--field-floor);
+}
+html[data-field=dark] .receipt-dialog::backdrop {background:var(--field-floor)}
+html[data-field=dark] .receipt-dialog :is(h1,.receipt-pin span,select,input:not([type=checkbox])) {color:var(--field-ink)}
+html[data-field=dark] .receipt-dialog :is(.receipt-muted,.receipt-single p,.receipt-track small,.receipt-collect-form label) {color:var(--field-muted)}
+html[data-field=dark] .receipt-dialog :is(.receipt-pin span,select,input:not([type=checkbox]),.receipt-status:not(:empty)) {background:var(--field-raised);color:var(--field-ink)}
+html[data-field=dark] .receipt-dialog :is(.receipt-primary,.receipt-listen) {background:#941827;color:white}
+html[data-field=dark] .receipt-dialog .receipt-redacted {background:#d3d8d8}
+html[data-field=dark] .receipt-dialog :is(button:enabled,a):not(.receipt-pin,.case-button):hover {background:var(--field-raised);color:var(--field-accent)}
+html[data-field=light] .receipt-room,
+html[data-field=light] .receipt-room .receipt-case-caption {background:var(--field-floor);color:var(--field-ink)}
+html[data-field=light] .receipt-room .receipt-case-caption p {color:var(--field-muted)}
+html[data-field=light] .receipt-room .receipt-case-caption button {color:var(--field-accent)}
+html[data-field=light] .receipt-room .receipt-case-caption button:is(:hover,:focus-visible) {background:#ecdce0}
+@media (forced-colors:active) {
+  html[data-field] .record-plane {--type-reflection:none}
+}

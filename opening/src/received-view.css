@@ -1,0 +1,117 @@
+dialog.receipt-dialog {
+  --receipt-red:#8d192b; --receipt-ink:#171b1d;
+  position:fixed; inset:0; margin:0; width:100%; max-width:none; height:100dvh; max-height:none;
+  padding:0; border:0; background:#f7f8f8; color:var(--receipt-ink);
+  font:500 16px/1.45 Barlow,"Microsoft YaHei",sans-serif;
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable;
+}
+.receipt-dialog::backdrop {background:#f7f8f8}
+.receipt-dialog *, .receipt-dialog *::before {box-sizing:border-box}
+.receipt-dialog [hidden] {display:none!important}
+.receipt-dialog :is(button,select,input) {font:inherit}
+.receipt-dialog button,.receipt-dialog a {
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  padding:7px 12px;cursor:pointer;border:0;border-radius:0;background:transparent;color:var(--receipt-red);
+  font-size:15px;font-weight:650;text-decoration:none;
+}
+.receipt-dialog button:disabled {opacity:.46;cursor:default}
+/* Map pins and case hit areas supply their own hover feedback over the canvas. */
+:where(.receipt-dialog) :is(button:enabled,a):hover {color:#600b18;background-color:#eadbdb}
+.receipt-dialog :is(a,button,input,select,[tabindex="0"]):focus-visible {outline:2px solid var(--receipt-red);outline-offset:2px}
+.receipt-dialog h1:focus {outline:0}
+.receipt-dialog :is(h1,h2,h3,p,blockquote,dl,dd) {margin:0;overflow-wrap:anywhere}
+.receipt-top {position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:14px clamp(18px,4vw,72px)}
+.receipt-brand {margin-right:auto;font:700 26px/1 'Barlow Condensed',sans-serif;letter-spacing:-.03em}
+.receipt-main {padding:0 clamp(18px,6vw,100px) 28px}
+.receipt-profile {
+  position:relative;isolation:isolate;display:grid;align-content:center;align-items:start;
+  grid-template-columns:minmax(0,1fr) minmax(280px,.68fr);gap:clamp(40px,8vh,110px) clamp(25px,7vw,110px);
+  min-height:calc(100dvh - 120px);padding:8vh 3vw;
+}
+.receipt-profile::before {
+  content:'';position:absolute;z-index:-1;pointer-events:none;inset:0 17% 0 -6vw;
+  background:url('/instrument/identity-preview.webp') center / cover no-repeat;mix-blend-mode:multiply;
+  mask-image:linear-gradient(to right,black 34%,#000c 65%,transparent 98%);
+}
+.receipt-person {position:relative;align-self:center;padding-block-start:35px}
+.receipt-streak {
+  display:block;position:absolute;top:0;left:-4%;z-index:1;pointer-events:none;
+  width:108%;height:clamp(14px,2.2vw,31px);
+  background:linear-gradient(90deg,transparent,#99222e 19%,#a10c17 60%,#8c1525);
+  transform-origin:top left;
+}
+.receipt-person h1,.receipt-scene-head h1 {
+  margin:3px 0 14px;color:#251d20;font:700 clamp(42px,6.5vw,108px)/1.03 'Barlow Condensed','Microsoft YaHei',sans-serif;
+}
+.receipt-dialog .receipt-legend,.receipt-dialog dt {
+  color:var(--receipt-red);font:600 14px/1.35 'Barlow Condensed','Microsoft YaHei',sans-serif;letter-spacing:.065em;
+}
+.receipt-code {margin-top:24px!important}
+.receipt-dialog dd {margin-top:5px;font-weight:650}
+.receipt-redacted {height:13px;width:min(90px,70%);background:#202225}
+.receipt-facts {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.receipt-gift {align-self:center;min-width:0}
+.receipt-gift h2,.receipt-case-caption h3 {font:700 clamp(27px,3.3vw,54px)/1.12 'Barlow Condensed','Microsoft YaHei',sans-serif}
+.receipt-gift blockquote {margin:15px 0 22px;font-size:clamp(16px,1.45vw,23px);white-space:pre-wrap;max-width:45ch}
+.receipt-muted,.receipt-single p,.receipt-case-caption p {color:#535253;font-size:14px;margin:7px 0 12px!important}
+.receipt-top button,.receipt-dialog .receipt-primary,.receipt-dialog .receipt-listen {font-weight:700}
+.receipt-dialog .receipt-primary,.receipt-dialog .receipt-listen {background:var(--receipt-red);color:white;padding-inline:18px}
+.receipt-single {margin-top:22px}
+.receipt-single h3 {font-size:clamp(20px,2.1vw,34px)}
+.receipt-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.receipt-dialog .receipt-status:not(:empty) {position:sticky;bottom:0;z-index:3;padding:12px clamp(18px,6vw,100px);background:#f7f3f1;color:#762437}
+.receipt-dialog .receipt-status a {margin-left:8px}
+.receipt-collect-form {flex:1 0 100%;display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding-block:14px}
+.receipt-collect-form label {display:grid;gap:5px;max-width:100%;font-size:13px;font-weight:650;color:#585153}
+.receipt-dialog :is(select,input:not([type=checkbox])) {min-height:42px;max-width:100%;width:min(210px,100%);border:0;padding:6px;background:#e9e9e7;color:#16191b}
+.receipt-form-status {flex-basis:100%;font-size:14px}
+.receipt-scene-head {position:relative;margin-top:10px;padding:18px 0 8px}
+.receipt-scene-head .receipt-streak {left:0;width:clamp(140px,36vw,500px);height:6px}
+.receipt-scene-head h1 {font-size:clamp(34px,4.1vw,66px);margin:4px 0}
+.receipt-map {position:relative;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;cursor:grab;height:clamp(290px,61dvh,760px);background:radial-gradient(ellipse at 35% 30%,white,#ecf0f2)}
+.receipt-map.dragging {cursor:grabbing}
+.receipt-map canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.receipt-dialog .receipt-pin {
+  display:block;position:absolute;width:48px;height:64px;transform:translate(-50%,-75%);padding:0;
+}
+.receipt-dialog .receipt-pin span {
+  position:absolute;top:83%;left:70%;padding:3px 7px;text-align:start;width:max-content;
+  max-width:clamp(96px,19vw,260px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  background:#f9fafae8;color:#351e23;font-weight:700;
+}
+.receipt-pin.pin-left span {left:auto;right:70%}
+.receipt-dialog .receipt-pin:hover {background:transparent}
+.receipt-pin:is(:hover,:focus-visible) span {text-decoration:underline;white-space:normal;overflow-wrap:anywhere}
+.receipt-map-tools {display:flex;justify-content:flex-end;gap:12px;padding-top:8px}
+.receipt-room {position:relative;isolation:isolate;overflow:hidden;min-height:260px;background:#060708;color:#f2f3f2}
+.receipt-room .receipt-case-caption {background:#0b0d0ee8;color:#f2f3f2}
+.receipt-room .receipt-case-caption p {color:#bdc3c6}
+.receipt-room .receipt-case-caption button {color:#ff939a}
+.receipt-room .receipt-case-caption button:is(:hover,:focus-visible) {background:#46141b;color:#fff}
+.receipt-case-stage {position:relative;height:clamp(265px,49dvh,620px);isolation:isolate;touch-action:none;user-select:none}
+.receipt-case-stage :is(.empty-slots,[data-case-buttons]) {position:absolute;inset:0;width:100%;height:100%}
+.receipt-dialog .case-button {position:absolute;display:block;padding:0;min-height:0;border:0;background:transparent}
+.receipt-dialog .case-button:hover {background:transparent}
+.receipt-case-caption {position:absolute;right:3%;top:14%;max-width:38%;padding:12px 14px;background:#f7f8f8eb}
+.receipt-case-nav {display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.receipt-tracks {max-height:42dvh;overflow:auto}
+.receipt-track {display:flex;align-items:center;gap:14px;padding:8px 0}
+.receipt-track label {display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:44px;cursor:pointer}
+.receipt-track span {overflow-wrap:anywhere;font-weight:650}
+.receipt-track small {display:block;color:#58585a;font-size:13px;font-weight:500}
+.receipt-track input {accent-color:var(--receipt-red)}
+.receipt-track time {font-variant-numeric:tabular-nums}
+.receipt-track .receipt-listen {min-height:40px}
+@media (max-width:700px) {
+  .receipt-top {padding:7px 14px;gap:3px}
+  .receipt-profile {grid-template-columns:minmax(0,1fr);padding:40px 0 18px;align-content:start;gap:28px}
+  .receipt-profile::before {inset:0 -12px 37% -18px;opacity:.74}
+  .receipt-person {padding-top:22px}
+  .receipt-facts {grid-row:2;grid-template-columns:1fr 1fr;gap:13px}
+  .receipt-redacted {height:9px}
+  .receipt-gift {margin-top:6px}
+  .receipt-case-caption {position:static;max-width:none;padding:12px 16px;background:#f4f5f4}
+  .receipt-case-caption h3 {font-size:26px}
+  .receipt-case-nav {display:inline-flex}
+  .receipt-track {gap:8px}
+}

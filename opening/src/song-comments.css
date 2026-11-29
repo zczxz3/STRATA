@@ -1,0 +1,78 @@
+.song-comments {
+  box-sizing:border-box;
+  position:fixed;
+  inset:12px 12px 12px auto;
+  margin:0;
+  padding:0;
+  width:min(560px,calc(100vw - 24px));
+  height:calc(100dvh - 24px);
+  max-width:none;
+  max-height:none;
+  color:var(--field-ink,#202629);
+  background:var(--field-panel,#f8f9f9);
+  border:1px solid var(--field-rule,#939a9d);
+  overflow:hidden;
+  font:500 1rem/1.45 Barlow,"Microsoft YaHei",sans-serif;
+}
+.song-comments[open] {display:flex;flex-direction:column}
+.song-comments::backdrop {background:rgb(5 8 10 / .34)}
+.song-comments > header {
+  display:flex;
+  align-items:start;
+  justify-content:space-between;
+  gap:16px;
+  padding:24px 24px 8px;
+}
+.song-comments h2 {margin:0;font-size:1.45rem;line-height:1.2}
+.song-comments-track {margin:7px 0 0;color:var(--field-muted,#505a60);font-size:.9rem;overflow-wrap:anywhere}
+.song-comments button {
+  min-height:40px;
+  border:1px solid var(--field-rule,#939a9d);
+  padding:6px 12px;
+  background:transparent;
+  color:inherit;
+  white-space:nowrap;
+  font:inherit;
+}
+.song-comments button:hover {background:var(--field-raised,#e4e7e7)}
+.song-comments button:focus-visible {outline:2px solid var(--field-accent,#921b2c);outline-offset:2px}
+.song-comments button[aria-disabled=true] {opacity:.58;cursor:wait}
+.song-comments-sort {
+  display:flex;
+  gap:16px;
+  margin:0 24px;
+  border-bottom:1px solid var(--field-rule,#939a9d);
+}
+.song-comments-sort button {border:0;border-bottom:2px solid transparent;padding-inline:2px}
+.song-comments-sort [aria-pressed=true] {color:var(--field-accent,#921b2c);border-bottom-color:currentColor;font-weight:700}
+.song-comments-scroll {
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-color:var(--field-muted,#505a60) transparent;
+  padding:0 24px 24px;
+}
+.song-comments-scroll:focus-visible {outline:1px solid var(--field-accent,#921b2c);outline-offset:-2px}
+.song-comments ol {margin:0;padding:0;list-style:none}
+.song-comments li {padding:16px 0;border-bottom:1px solid var(--field-rule,#939a9d)}
+.song-comment-meta {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:3px 12px;
+  font-size:.82rem;
+  color:var(--field-muted,#505a60);
+}
+.song-comment-meta strong {color:var(--field-ink,#202629);overflow-wrap:anywhere}
+.song-comment-likes {margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.song-comment-text {margin:6px 0 0;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}
+.song-comments-status {margin:12px 0;color:var(--field-muted,#505a60);font-size:.875rem}
+.song-comments-status:empty {display:none}
+.song-comments-more {margin-top:12px}
+.song-comments [hidden] {display:none}
+@media(max-width:650px) {
+  .song-comments {inset:auto 0 0;width:100%;height:min(80dvh,680px)}
+  .song-comments > header {padding:16px 16px 6px}
+  .song-comments-sort {margin-inline:16px}
+  .song-comments-scroll {padding-inline:16px}
+}

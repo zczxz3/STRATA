@@ -1,0 +1,8 @@
+RhinE — An Audio Archive
+https://github.com/ericzhang12111-cell/RhinE/tree/0518c7df6af4ed671445921a1b17048558124fb6
+
+The music library adapts the RHINE LAB light room renders, camera calibration
+and shelf interactions from theme/assets/render/room/rhine/light and theme/js.
+Its monochrome WebP textures and lighting samples are prepared from those renders.
+See LICENSE-RhinE.txt and the upstream credits in GUIDE.md.
+RhineLabUI by LBEILC is credited upstream for the archive case model.

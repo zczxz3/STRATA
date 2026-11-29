@@ -1,0 +1,12 @@
+{
+  "name": "audio-archive-online",
+  "private": true,
+  "description": "The Audio Archive theme's online bridge (bridge.js): NetEase Cloud Music and QQ Music through community libraries",
+  "main": "bridge.js",
+  "dependencies": {
+    "@neteasecloudmusicapienhanced/api": "4.41.1",
+    "@yakult-green-tea/qq-music-api": "3.3.5",
+    "kugoumusicapi": "https://codeload.github.com/MakcRe/KuGouMusicApi/tar.gz/443d4a416dd344ccf7b022b9fb932e324afc77b4",
+    "qrcode": "1.5.4"
+  }
+}

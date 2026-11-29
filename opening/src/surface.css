@@ -1,0 +1,4 @@
+:root {
+  --surface-white: #f5f7f9;
+  --surface-lighting: linear-gradient(115deg, #fafbfc, var(--surface-white) 52%, #f0f2f4);
+}

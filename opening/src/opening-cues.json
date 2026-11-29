@@ -1,0 +1,14 @@
+{
+  "logoSettledFrame": 731,
+  "welcomeCompleteFrame": 776,
+  "lastFrame": 796,
+  "fps": 30,
+  "welcome": { "from": 19.08, "to": 19.60, "gainDb": -2 },
+  "lines": [
+    { "text": "监测到新的接入请求", "frame": 49, "from": 1.25, "to": 3.14 },
+    { "text": "数据验证中", "frame": 138, "from": 8.32, "to": 10.35 },
+    { "text": "准备系统中", "frame": 253, "from": 4.14, "to": 5.71 },
+    { "text": "数据验证完毕", "frame": 443, "from": 14.30, "to": 16.40 },
+    { "text": "准许进入", "frame": 508, "from": 16.44, "to": 17.67 }
+  ]
+}

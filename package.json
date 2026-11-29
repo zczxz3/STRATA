@@ -1,0 +1,23 @@
+{
+  "name": "metagrid-docs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node release/dev.mjs",
+    "build": "tsc --noEmit -p opening && vite build",
+    "preview": "node release/dev.mjs --preview"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "fft.js": "4.0.4",
+    "proper-lockfile": "4.1.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

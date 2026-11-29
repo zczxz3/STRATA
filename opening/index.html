@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="application-name" content="STRATA" />
+    <meta name="theme-color" content="#e5ecf5" />
+    <link rel="icon" href="data:," />
+    <title>STRATA · 开场</title>
+    <link rel="stylesheet" href="./src/overview-nav.css" />
+    <script type="module" blocking="render" src="./src/opening.ts"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <defs>
+        <!-- The two slips wrap live picture edges back into the opposite side. -->
+        <filter id="developer-slip-left" x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox">
+          <feOffset in="SourceGraphic" dx="-.125" dy=".08" result="main"/>
+          <feOffset in="SourceGraphic" dx=".875" dy=".08" result="edge"/>
+          <feOffset in="SourceGraphic" dx="-.125" dy="-.92" result="top"/>
+          <feOffset in="SourceGraphic" dx=".875" dy="-.92" result="corner"/>
+          <feMerge><feMergeNode in="main"/><feMergeNode in="edge"/><feMergeNode in="top"/><feMergeNode in="corner"/></feMerge>
+        </filter>
+        <filter id="developer-slip-right" x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox">
+          <feOffset in="SourceGraphic" dx=".156" dy="-.08" result="main"/>
+          <feOffset in="SourceGraphic" dx="-.844" dy="-.08" result="edge"/>
+          <feOffset in="SourceGraphic" dx=".156" dy=".92" result="bottom"/>
+          <feOffset in="SourceGraphic" dx="-.844" dy=".92" result="corner"/>
+          <feMerge><feMergeNode in="main"/><feMergeNode in="edge"/><feMergeNode in="bottom"/><feMergeNode in="corner"/></feMerge>
+        </filter>
+        <filter id="developer-cyan" color-interpolation-filters="sRGB">
+          <feColorMatrix type="saturate" values="0"/>
+          <feComponentTransfer>
+            <feFuncR type="table" tableValues=".91 .55 .27 .13 .035"/>
+            <feFuncG type="table" tableValues="1 .95 .84 .70 .49"/>
+            <feFuncB type="table" tableValues=".99 .93 .82 .69 .49"/>
+          </feComponentTransfer>
+        </filter>
+        <filter id="developer-red" color-interpolation-filters="sRGB">
+          <feColorMatrix type="saturate" values="0"/>
+          <feComponentTransfer>
+            <feFuncR type="table" tableValues=".24 .43 .61 .76 .93"/>
+            <feFuncG type="table" tableValues=".015 .025 .08 .18 .46"/>
+            <feFuncB type="table" tableValues=".035 .055 .12 .23 .50"/>
+          </feComponentTransfer>
+        </filter>
+      </defs>
+    </svg>
+    <main id="opening" data-state="ready">
+      <section id="cinema-frame" aria-label="交互式终端开场动画">
+        <div id="opening-picture" aria-hidden="true">
+          <canvas id="boot-field"></canvas>
+          <canvas id="boot-trail" hidden></canvas>
+          <div id="welcome-corners" hidden>
+            <canvas></canvas><canvas></canvas><canvas></canvas><canvas></canvas>
+          </div>
+          <svg id="cine-svg" viewBox="0 0 1000 563.5"></svg>
+        </div>
+        <div id="labels" aria-hidden="true">
+          <div class="brand"><b>STRATA</b> LOCAL / A7</div>
+          <div class="unit">LOCAL TERMINAL<br />ID　/　S-074-A</div>
+        </div>
+        <div class="scene-controls">
+          <button id="play" type="button"><span class="action-label"><span>刷新系统</span><small lang="en">Refresh system</small></span></button>
+        </div>
+        <div class="cue-controls">
+          <span id="media-status" role="status"></span>
+          <button id="sound" type="button" hidden><span class="action-label"><span>开启声音</span><small lang="en">Enable sound</small></span></button>
+        </div>
+        <div class="voice-caption-layer">
+          <div class="voice-caption-group">
+            <p id="voice-caption" lang="zh-CN"></p>
+            <button id="developer-access" type="button"><span class="action-label"><span>开发者权限进入</span><small lang="en">Developer access</small></span><span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <template id="identity-template">
+        <section id="identity-profile" aria-labelledby="identity-title" hidden>
+          <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+            <defs>
+              <filter id="edit-signal" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+                <feImage id="edit-offset-map" preserveAspectRatio="none" result="offsets"/>
+                <feDisplacementMap id="edit-offset" in="SourceGraphic" in2="offsets" xChannelSelector="R" yChannelSelector="G"/>
+              </filter>
+            </defs>
+          </svg>
+          <canvas id="identity-scan" aria-hidden="true"></canvas>
+          <svg class="identity-guides" viewBox="0 0 1000 474" preserveAspectRatio="none" aria-hidden="true">
+            <defs><g id="registration-cross"><path d="M-93 0H37M0-95V38"/><path d="M-11 0H11M0-11V11"/><rect x="-2" y="-2" width="4" height="4"/></g></defs>
+            <g id="identity-guide-tracks"></g>
+          </svg>
+          <form id="identity-form" autocomplete="off">
+            <div class="identity-heading">
+              <div class="eye-strip" aria-hidden="true">
+                <canvas class="strip-grain"></canvas>
+                <span class="strip-core"></span>
+              </div>
+              <div class="identity-heading-line">
+                <div><h1 id="identity-title" lang="en" tabindex="-1"></h1><span class="registration-ticks" aria-hidden="true"></span></div>
+                <div id="identity-actions" hidden>
+                  <button type="button" id="identity-skip"><span lang="en">SKIP</span> <small>跳过</small></button>
+                  <button type="button" id="identity-cancel"><span lang="en">CANCEL</span> <small>取消</small></button>
+                  <button type="submit" id="identity-save"><span lang="en">SAVE</span> <small>保存</small></button>
+                  <button type="button" id="identity-edit"><span class="action-label"><span>编辑资料</span><small lang="en">Edit profile</small></span></button>
+                  <button type="button" id="identity-share"><span class="action-label"><span>分享音乐</span><small lang="en">Share</small></span></button>
+                  <button type="button" id="identity-receive"><span class="action-label"><span>接收档案</span><small lang="en">Open file</small></span></button>
+                </div>
+              </div>
+              <span id="identity-notice" role="status"></span>
+            </div>
+            <div class="identity-record-line">
+              <div id="identity-primary" class="identity-row"></div>
+              <a id="identity-terminal" href="./overview.html" hidden><span class="action-label"><span>进入终端</span><small lang="en">Enter terminal</small></span><span aria-hidden="true">↗</span></a>
+            </div>
+            <div id="identity-details" class="identity-row"></div>
+          </form>
+          <div id="edit-grain" aria-hidden="true"></div>
+          <div id="fingerprint-scan" hidden aria-hidden="true">
+            <div class="fingerprint-reader">
+              <div class="print-optics">
+                <svg class="print-projection" viewBox="0 0 160 160" fill="none">
+                  <g mask="url(#survey-read)"><use href="#print-ridges" fill="#4b4545"/></g>
+                </svg>
+                <div class="print-pane"><div class="print-face">
+                  <canvas class="print-reflection" width="256" height="256"></canvas>
+                  <svg class="print-engraving" viewBox="0 0 160 160" fill="none">
+                    <defs>
+                      <mask id="print-contact" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">
+                        <image id="ridge-impression" href="./src/fingerprint.svg" width="160" height="160"/>
+                      </mask>
+                      <rect id="print-ridges" width="160" height="160" mask="url(#print-contact)"/>
+                      <linearGradient id="survey-ink" gradientUnits="userSpaceOnUse" x1="28" y1="138" x2="129" y2="25">
+                        <stop stop-color="#202020"/><stop offset=".42" stop-color="#373737"/>
+                        <stop offset=".54" stop-color="#777"/><stop offset=".66" stop-color="#333"/><stop offset="1" stop-color="#1c1c1c"/>
+                      </linearGradient>
+                      <rect id="survey-window" x="-16" y="-20" width="192" height="192"/>
+                      <linearGradient id="survey-feather" x2="0%" y2="100%">
+                        <stop offset=".945" stop-color="#fff"/><stop offset="1" stop-color="#000"/>
+                      </linearGradient>
+                      <mask id="survey-read" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">
+                        <g filter="url(#survey-relief)"><use href="#survey-window" fill="url(#survey-feather)"/></g>
+                      </mask>
+                      <clipPath id="survey-returns">
+                        <use href="#survey-window" transform="translate(0 -12)"/>
+                      </clipPath>
+                      <filter id="survey-relief" filterUnits="userSpaceOnUse" x="0" y="0" width="160" height="160" color-interpolation-filters="sRGB">
+                        <feImage href="#ridge-impression" x="0" y="0" width="160" height="160"/>
+                        <feGaussianBlur stdDeviation="1.8"/>
+                        <feColorMatrix values="0 0 0 1.4 .12  0 0 0 1.8 .04  0 0 0 0 .5  0 0 0 0 1" result="relief"/>
+                        <feDisplacementMap in="SourceGraphic" in2="relief" scale="17" xChannelSelector="R" yChannelSelector="G"/>
+                      </filter>
+                    </defs>
+                    <g class="fingerprint-ink" mask="url(#survey-read)">
+                      <use href="#print-ridges" transform="translate(.55 .65)" fill="#565656" opacity=".32"/>
+                      <use href="#print-ridges" transform="translate(-.35 -.4)" fill="#fff" opacity=".85"/>
+                      <use href="#print-ridges" fill="url(#survey-ink)"/>
+                      <g mask="url(#print-contact)">
+                        <g filter="url(#survey-relief)">
+                          <use href="#survey-window" transform="translate(0 -7)" stroke="#eee" stroke-width="3.6"/>
+                          <use href="#survey-window" transform="translate(0 -12)" stroke="#aaa" stroke-width="1.5"/>
+                        </g>
+                      </g>
+                    </g>
+                    <g class="survey-marks" clip-path="url(#survey-returns)">
+                      <path fill="#901e2e" stroke="#fff" stroke-width=".55" d="M63 65h3v3h-3z M86 91h3v3h-3z M48 103h3v3h-3z"/>
+                      <path fill="#333" stroke="#fff" stroke-width=".55" d="M48 53h2.4v2.4H48z M95 49h2.4v2.4H95z M113 77h2.4v2.4h-2.4z M78 124h2.4v2.4H78z"/>
+                    </g>
+                  </svg>
+                </div></div>
+              </div>
+              <span class="fingerprint-caption">指纹解锁</span>
+            </div>
+          </div>
+        </section>
+        </template>
+      </section>
+    </main>
+    <audio id="voice" preload="auto"></audio>
+    <audio id="developer-cue" preload="none" src="./instrument/developer-cue.wav"></audio>
+  </body>
+</html>

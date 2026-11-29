@@ -1,0 +1,44 @@
+#opening-picture {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: inherit;
+  filter: var(--developer-slip, none);
+}
+
+#developer-access {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: .6em;
+  min-height: 36px;
+  padding: 4px 2px 4px 6px;
+  pointer-events: auto;
+  white-space: nowrap;
+  font: 500 clamp(11px, 1cqw, 16px)/1.2 'Microsoft YaHei UI', sans-serif;
+  letter-spacing: .07em;
+  color: #712333;
+  background: transparent;
+}
+#developer-access::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: #962238;
+  box-shadow: 0 0 0 2px #98263a19;
+}
+#developer-access .action-label { justify-items: end; }
+#developer-access [aria-hidden] { font-size: 1.2em; transition: transform .15s ease; }
+#developer-access:hover, #developer-access:focus-visible { color: #960e2a; background: #ffffff85; }
+#developer-access:hover [aria-hidden], #developer-access:focus-visible [aria-hidden] { transform: translate(2px, -2px); }
+.voice-caption-layer[data-welcome] #developer-access { top: calc(100% + min(6cqw, 10.6cqh)); }
+@media (pointer: coarse) { #developer-access { min-height: 44px; } }
+@media (max-width: 370px) {
+  #developer-access { left: 0; right: auto; padding-inline: 0; gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #developer-access [aria-hidden] { transition: none; }
+}

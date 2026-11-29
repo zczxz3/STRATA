@@ -1,0 +1,13 @@
+.action-label {
+  display: inline-grid;
+  align-content: center;
+  justify-items: start;
+  gap: .2em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.action-label small {
+  font: 600 .78em/1.1 'Barlow Condensed', sans-serif;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+}

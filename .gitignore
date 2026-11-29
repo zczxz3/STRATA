@@ -1,0 +1,10 @@
+node_modules/
+/dist/
+/.strata-dev/
+/.vite/
+/.vite-temp/
+/data/
+/foobar2000/
+/tools/
+.env*
+*.log

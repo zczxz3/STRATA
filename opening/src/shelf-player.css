@@ -1,0 +1,58 @@
+#shelf-player {
+  --ink:var(--field-ink,#202529);--red:var(--field-accent,#921825);
+  --line:var(--field-rule,#b9c1c6);--muted:var(--field-muted,#596269);
+  position:fixed;inset:0 0 0 auto;margin:0;box-sizing:border-box;
+  width:min(460px,100%);max-width:100%;height:100dvh;max-height:100dvh;
+  padding:clamp(18px,3vw,34px);border:0;border-inline-start:1px solid var(--line);
+  background:var(--field-document,#fbfbfa);color:var(--ink);
+  font:500 15px/1.45 Barlow,'Microsoft YaHei',sans-serif;overflow:auto;overscroll-behavior:contain;
+}
+#shelf-player[open] {display:flex;flex-direction:column;gap:18px}
+#shelf-player [hidden] {display:none!important}
+#shelf-player::backdrop {background:rgb(18 23 27 / 22%)}
+#shelf-player button {font:inherit;color:inherit;cursor:pointer}
+#shelf-player button:disabled {opacity:.5;cursor:default}
+#shelf-player :is(a,button,input,select):focus-visible {outline:2px solid var(--red);outline-offset:2px}
+.shelf-player-head,.shelf-player-controls,.shelf-player-time,.shelf-player-tabs {display:flex;align-items:center}
+.shelf-player-head {flex-wrap:wrap;gap:4px 12px;border-bottom:1px solid var(--line);padding-bottom:12px;color:var(--muted)}
+.shelf-player-head [data-sheet-status] {flex:1 1 6em;overflow-wrap:anywhere}
+.shelf-player-head [data-sheet-full] {color:var(--red);text-underline-offset:3px}
+#shelf-player .shelf-player-head button {border:0;background:transparent;min-height:36px;color:var(--ink)}
+.shelf-player-head button span {font-size:20px;vertical-align:-1px;margin-left:6px}
+.shelf-player-record {display:flex;align-items:center;gap:17px;min-width:0}
+.shelf-player-record [data-sheet-art] img {display:block;width:78px;aspect-ratio:1;object-fit:cover}
+.shelf-player-record h2 {margin:0;font:600 clamp(25px,3vw,38px)/1.12 'Barlow Condensed','Microsoft YaHei',sans-serif;overflow-wrap:anywhere}
+.shelf-player-record p {margin:5px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.shelf-player-record p:empty {display:none}
+#deck-playback-notice {margin-top:8px;color:var(--field-ink,currentColor);font-size:14px}
+#deck-playback-notice .file-link {margin-inline-start:6px}
+.shelf-player-time {gap:10px}
+.shelf-player-time time {font:600 14px 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)}
+#shelf-player input[type=range] {min-width:0;height:28px;accent-color:var(--red);cursor:pointer}
+.shelf-player-time input {flex:1}
+.shelf-player-controls {gap:12px;margin-top:10px}
+.shelf-player-controls label {margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:13px}
+.shelf-player-controls label input {width:clamp(48px,8vw,88px)}
+.shelf-player-controls button {min-height:36px;background:transparent;border:1px solid var(--line);padding:5px 12px}
+.shelf-player-settings {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-top:12px}
+.shelf-player-order,.shelf-crossfade {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.shelf-crossfade {cursor:pointer;min-height:34px}
+.shelf-crossfade input {accent-color:var(--red);margin:0}
+.shelf-crossfade small {font-size:inherit}
+.crossfade-notice {margin-top:6px;color:var(--muted);font-size:12px}
+.crossfade-notice button {color:inherit;background:none;border:0;text-decoration:underline;cursor:pointer}
+.shelf-player-order select {min-height:34px;max-width:100%;padding:4px 8px;font:inherit;color:var(--ink);background:var(--field-panel,#fff);border:1px solid var(--line)}
+#shelf-player [data-sheet-play] {min-width:75px;background:var(--red);border-color:var(--red);color:var(--field-document,#fff)}
+.shelf-player-tabs {gap:22px;border-bottom:1px solid var(--line)}
+#shelf-player .shelf-player-tabs button {padding:6px 0 9px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted)}
+#shelf-player .shelf-player-tabs button[aria-selected=true] {border-color:var(--red);color:var(--ink);font-weight:700}
+#shelf-player [role=tabpanel] {min-height:110px;min-width:0;flex:1;overflow:auto}
+#sheet-lyrics #caption-sheet {height:100%}
+#sheet-lyrics .caption-tools h2 {display:none}
+#sheet-lyrics #caption-lines {flex:1;min-height:80px;max-height:none;overflow:auto}
+#sheet-lyrics :is(#caption-status,.caption-tools label,.caption-row) {color:var(--muted)}
+#sheet-lyrics .caption-tools :is(select,button) {background:var(--field-panel,#f7f9fa);color:var(--ink)}
+#sheet-lyrics .caption-row[aria-current=true] {color:var(--red)}
+@media(max-width:550px) {
+  #shelf-player {padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+}

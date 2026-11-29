@@ -1,0 +1,32 @@
+<header class="shelf-player-head">
+  <span data-sheet-status role="status">正在播放</span>
+  <a href="./music.html" data-sheet-full>前往播放器 <span aria-hidden="true">↗</span></a>
+  <button type="button" data-sheet-close autofocus>收起播放器 <span aria-hidden="true">×</span></button>
+</header>
+<div class="shelf-player-record">
+  <div data-sheet-art hidden></div>
+  <div><h2 id="shelf-player-title">播放待机</h2><p data-sheet-artist></p></div>
+</div>
+<div class="shelf-player-transport">
+  <div class="shelf-player-time">
+    <time data-sheet-elapsed>00:00</time>
+    <input data-sheet-seek type="range" min="0" max="1" value="0" step="0.1" aria-label="播放进度" disabled>
+    <time data-sheet-duration>--:--</time>
+  </div>
+  <div class="shelf-player-controls">
+    <button type="button" data-sheet-play disabled>播放</button>
+    <label>音量 <input data-sheet-volume type="range" min="0" max="100" value="0" disabled></label>
+    <button type="button" data-sheet-mute aria-pressed="false" disabled>静音</button>
+  </div>
+  <div class="shelf-player-settings">
+    <label class="shelf-player-order">播放模式 <select data-sheet-order disabled></select></label>
+    <label class="shelf-crossfade"><input type="checkbox" data-crossfade data-sheet-crossfade disabled><span>自动过渡 <small data-fade-duration></small></span></label>
+  </div>
+  <p class="crossfade-notice" data-fade-notice role="status" hidden><span data-fade-message></span> <button type="button">重新读取</button></p>
+</div>
+<div class="shelf-player-tabs" role="tablist" aria-label="播放详情">
+  <button type="button" role="tab" id="sheet-lyrics-tab" data-sheet-tab="lyrics" aria-controls="sheet-lyrics" aria-selected="true">歌词</button>
+  <button type="button" role="tab" id="sheet-queue-tab" data-sheet-tab="queue" aria-controls="sheet-queue" aria-selected="false" tabindex="-1">播放列表</button>
+</div>
+<section id="sheet-lyrics" role="tabpanel" aria-labelledby="sheet-lyrics-tab" data-sheet-lyrics></section>
+<section id="sheet-queue" role="tabpanel" aria-labelledby="sheet-queue-tab" data-sheet-queue hidden></section>
