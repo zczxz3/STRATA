@@ -3,6 +3,7 @@ import { attachMusicFocus } from './music-focus';
 import './music.css';
 import { setButtonLabel } from './button-label';
 import { albumInfo, loadAlbumArt } from './album-art';
+import { coverPalette } from './cover-palette';
 import { bridgeFetch, BridgeError, clock, FoobarSession, type DesktopState, type DesktopTrack } from './foobar';
 import { waveformFor } from './track-waveform';
 import { mountPlaybackBar } from './playback-bar';
@@ -11,6 +12,7 @@ import { mountPlaybackOrder } from './playback-order';
 import { mountCrossfade } from './crossfade';
 import { collectionUrl, locator, mountLibrary } from './song-library';
 import {openSongComments} from './song-comments';
+import './record-player.css';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const seek = byId<HTMLInputElement>('seek-track');
@@ -64,7 +66,7 @@ const setOrder=(index:number)=>session?.command('order',index);
 const desktopOrder=mountPlaybackOrder(byId<HTMLSelectElement>('desktop-order'), setOrder);
 const desktopCrossfade=mountCrossfade(byId('desktop-crossfade'));
 const bar=mountPlaybackBar(byId('library-playback'),()=>toggle.click(),
-  time=>{if(duration()>0)setPosition(Math.min(time,duration()));},byId('player-captions'));
+  time=>{if(duration()>0)setPosition(Math.min(time,duration()));},byId('shelf-display-actions'),byId('player-captions'));
 const selectionNotice=byId('deck-playback-notice');
 const selectionMessage=selectionNotice.querySelector('span')!;
 const dismissSelection=selectionNotice.querySelector('button')!;
@@ -217,6 +219,8 @@ function clearDesktopTrack() {
   lastShape = undefined;
   peaks.removeAttribute('d');
   sleeveInsert.replaceChildren();
+  deck.style.removeProperty('--record-tone');
+  deck.style.removeProperty('--record-accent');
 }
 function updateSleeve(track: DesktopTrack | null) {
   const album = track && albumInfo(track);
@@ -243,7 +247,14 @@ function changeDesktopTrack(track: DesktopTrack | null, waveform=waveformFor(tra
   if (!track) return;
   const { signal } = trackRequest = new AbortController();
   void loadAlbumArt('artwork?id=' + track.id, track.bundled, signal).then(image => {
-    if (image && !signal.aborted) sleeveInsert.replaceChildren(image);
+    if (image && !signal.aborted) {
+      sleeveInsert.replaceChildren(image);
+      const palette = coverPalette(image);
+      if (palette) {
+        deck.style.setProperty('--record-tone', palette.main);
+        deck.style.setProperty('--record-accent', palette.accent);
+      }
+    }
   });
   if (!waveform) return;
   if (waveform.path) peaks.setAttribute('d',waveform.path);
@@ -256,9 +267,10 @@ async function readSpectrum(waveform:Waveform,online:boolean,manual=false) {
   if(!manual && spectrumVisible===undefined)return;
   if(!manual && spectrumVisible && playing && waveform.withinAutoBudget && !waveform.decoded && !viewportReady)return;
   if(!manual && (!spectrumVisible || (!waveform.decoded && (!playing || !waveform.withinAutoBudget)))) {
-    // Also cancel a speculative read inherited from the library.
+    // Finish an inherited local read for the visible timeline while the spectrum is folded.
     if(spectrumRead)cancelSpectrumRead();
-    waveform.cancelRead();
+    waveform.cancelRead(!spectrumVisible && playing && waveform.withinAutoBudget);
+    if(waveform.path && !peaks.hasAttribute('d'))peaks.setAttribute('d',waveform.path);
     if(nextSpectrumRead!==Infinity && traceMode.textContent!=='按需读取频谱')offerSpectrumRead();
     return;
   }
@@ -367,7 +379,7 @@ function renderDesktop(state: DesktopState) {
   volume.disabled = mute.disabled = false;
   syncDeckTrack(track);
   const fields = {
-    'track-title': track?.title || 'foobar2000', artist: [track?.artist, track?.album].filter(Boolean).join(' / '),
+    'track-title': track?.title || 'foobar2000',
     'source-format': ['foobar2000', track?.format].filter(Boolean).join(' · '),
     'player-status': 'foobar2000 · ' + (playback === 'playing' ? '播放中' : playback === 'paused' ? '已暂停' : '已连接，点击播放'),
   };
@@ -403,7 +415,6 @@ function disconnected() {
   byId('source-format').hidden = true;
   byId('track-title').textContent = 'foobar2000';
   if (byId('song-library').hidden) document.title = 'foobar2000 · STRATA 音乐播放器';
-  byId('artist').textContent = '';
   elapsedTime.textContent = '00:00';
   showDuration(0);
   byId('level').textContent = '—';
@@ -436,6 +447,7 @@ const library = mountLibrary({
     await connectDesktop();
     return session!.readState();
   },
+  resume:()=>session?.command('play'),
   openPlayer: shelfPlayer.open,
   beginPlayback: shelfPlayer.beginPlayback,
   pendingSong: shelfPlayer.pendingSong,
@@ -461,3 +473,7 @@ const library = mountLibrary({
   },
 });
 void connectDesktop().catch(() => {});
+
+
+
+

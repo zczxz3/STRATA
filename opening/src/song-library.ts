@@ -9,9 +9,14 @@ import type { SolidShelf } from './solid-shelf';
 import type { RoomState } from './case-renderer';
 import { zoneName } from './zone-name';
 import './library.css';
-import { dailyMusicUrl, onlineSelectionUrl, previousScreen } from './overview-nav';
+import './shelf-settings.css';
+import { dailyMusicUrl, previousScreen } from './overview-nav';
 import { composeShare, senderLinks } from './share-entry';
 import { showPageNavigation } from './page-navigation';
+import { galleryLyrics, shelfView } from './ui-preferences';
+import { openMusicSettings } from './settings-categories';
+import { mountZoneTrackPicker } from './zone-track-picker';
+import { importSongs } from './library-actions';
 import { mountPlaybackDestination, type PlaybackDestination } from './playback-destination';
 
 import { desktopSong, locator, readCatalog, zoneTracks, type Catalog, type LibrarySong } from './catalog';
@@ -33,9 +38,10 @@ interface Player {
   connect: () => Promise<void>;
   readState:()=>Promise<DesktopState>;
   showBar:(visible:boolean)=>void;
+  resume:()=>void;
   openPlayer:(from?:HTMLElement)=>void;
   pendingSong:()=>{song:LibrarySong;acceptedId?:string}|undefined;
-  beginPlayback:(song:LibrarySong,from?:HTMLElement,destination?:PlaybackDestination)=>{started(id:string):void;failed(message:string):void;cancel():void};
+  beginPlayback:(song:LibrarySong)=>{started(id:string):void;failed(message:string):void;cancel():void};
   play: (song: LibrarySong, albumIds?: string[]) => Promise<void>;
 }
 export function collectionUrl(key: string) {
@@ -58,25 +64,54 @@ export function mountLibrary(player: Player) {
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const albumSongs = el('album-songs'), stage = el('case-stage');
   const status = el('library-status'), add = el<HTMLButtonElement>('library-add');
+  const removeTracks = el<HTMLButtonElement>('zone-remove-tracks');
   const retry = el<HTMLButtonElement>('library-retry'), picker = el<HTMLInputElement>('library-files');
-  const zonePicker = el<HTMLDialogElement>('zone-tracks');
-  const zoneOptions = el('zone-track-options'), zoneMessage = el('zone-track-message');
-  const zoneSearch = el<HTMLInputElement>('zone-track-search');
-  const zoneSubmit = zonePicker.querySelector<HTMLButtonElement>('[type=submit]')!;
-  const zoneCancel = zonePicker.querySelector<HTMLButtonElement>('[data-cancel]')!;
-  let availableSongs: LibrarySong[] = [];
   let lastZone: string | null = null;
+  let entryView=shelfView.read();
   const prev = el<HTMLButtonElement>('shelf-prev'), next = el<HTMLButtonElement>('shelf-next');
   const inspectButton = el<HTMLButtonElement>('inspect-album');
   const flatPanel = el('flat-shelf');
+  const lyricCue = el('gallery-lyrics');
   const shelfNavigation = el('shelf-navigation'), rackMap = el<HTMLCanvasElement>('rack-map');
   const rackMode = el<HTMLButtonElement>('rack-mode'), flatMode = el<HTMLButtonElement>('flat-mode');
+  const viewSwitch = el<HTMLButtonElement>('shelf-view-switch');
+  const settings=el<HTMLDialogElement>('shelf-settings'), settingsButton=el<HTMLButtonElement>('shelf-settings-open');
+  const cueToggle=el<HTMLInputElement>('gallery-cue-toggle');
+  function syncCues() {
+    cueToggle.checked=galleryLyrics.read()==='on';
+    view.classList.toggle('without-cues',!cueToggle.checked);
+  }
+  syncCues();galleryLyrics.listen(syncCues);
+  cueToggle.onchange=()=>galleryLyrics.set(cueToggle.checked?'on':'off');
+  const rackColumn=el<HTMLSelectElement>('rack-column');
+  settingsButton.onclick=()=>{
+    ++destinationIntent;
+    rackColumn.replaceChildren(...columns.map(column=>new Option(column.title,column.key)));
+    rackColumn.value=columnKey;
+    openMusicSettings(settings,'shelf');
+  };
+  settings.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>settings.close();
+  settings.onclick=event=>{
+    if(event.target!==settings)return;
+    const box=settings.getBoundingClientRect();
+    if(event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)settings.close();
+  };
+  rackColumn.onchange=()=>selectPosition(columns.findIndex(column=>column.key===rackColumn.value));
+  add.addEventListener('click',()=>settings.close());
   let albums: Album[] = [], selectedKey = '', currentKey = 'shelf';
   let columns: LibraryColumn[] = [], columnKey = '';
   let bookmarks = new Map<string, string>();
   const shelfPositions = new Map<string | null, {column:string; bookmarks:Map<string,string>}>();
   let currentSong = '', currentBundled=false, revision = 0, busy = false;
   let fullCatalog:Catalog={songs:[],playlists:[]};
+  const {dialog:zonePicker,open:openZonePicker,syncTarget:syncPickerTarget}=mountZoneTrackPicker(view,async message=>{
+    if (view.hidden) return;
+    await refresh(message);
+    if (retry.hidden) return fullCatalog;
+  },saving=>{
+    busy=saving;
+    add.disabled=saving || !retry.hidden || Boolean(lastZone && !fullCatalog.playlists.some(list=>list.id===lastZone));
+  });
   let catalogSignature:string|undefined;
   let prepareTimer=0, albumCandidate='', lastPrepare=-Infinity;
   let candidate:{url:string; row?:HTMLElement}|undefined;
@@ -161,6 +196,7 @@ export function mountLibrary(player: Player) {
     if (!album) return;
     if (inspected() && history.state?.fromAlbumShelf) { history.back(); return; }
     const url = collectionUrl(inspected() ? 'shelf' : album.key);
+    if (!flatPanel.hidden) url.searchParams.set('view','flat');
     if (!inspected() && columns.length > 1) url.searchParams.set('column', columnKey);
     visit(url.href, inspected() ? null : { fromAlbumShelf: true, fromFlat: !flatPanel.hidden });
   }
@@ -215,93 +251,67 @@ export function mountLibrary(player: Player) {
     if (album?.tracks.length) void playSong(album.tracks[0], album);
   },rackMap,()=>solid);
   const flatShelf = mountFlatShelf(flatPanel, selectPosition, toggleInspect);
-  const rackPanel=el('shelf-view'), workspace=el('library-workspace'), trayScroll=el('flat-shelf-scroll');
-  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  let motion:ReturnType<SolidShelf['travel']>|undefined;
-  let motionScroll=0, rackScroll=0;
-  let motionHeight=0;
+  const rackPanel=el('shelf-view'), workspace=el('library-workspace');
+  let rackScroll=0;
   function restingPose():RoomState {
     const column=columnIndex(),row=rowIndex();
     const {slotC,slotR}=shelf.restingSlot(columns,column,row);
     return {columns,column,row,slotC,slotR,colAt:slotC,rowAt:slotR,waveColumn:slotC,waveRow:slotR,lift:0,reveal:0,hovered:null,hoverStrength:0};
   }
-  function clearMotion() {
-    ++rackIntent;
-    motion?.dispose(); motion=undefined;
-    shelfNavigation.inert=flatPanel.inert=rackPanel.inert=false;
+  function updateModeControls(flat:boolean) {
+    flatMode.setAttribute('aria-pressed',String(flat));
+    rackMode.setAttribute('aria-pressed',String(!flat));
+    viewSwitch.textContent=flat?'切到盒架':'切到画廊';
   }
-
-  function setShelfMode(flat: boolean) {
+  function setShelfMode(flat: boolean, trigger = settingsButton) {
     const url = new URL(location.href);
     if (currentKey !== 'shelf' || !columns.length) return;
-    if (flat === (url.searchParams.get('view')==='flat')) {
+    if (flat === !flatPanel.hidden) {
       if (flat) ++rackIntent;
       return;
     }
     const intent=++destinationIntent;
-    if (!flat && reducedMotion.matches && !flatPanel.hidden) {
-      rackMode.focus({preventScroll:true});
+    if (!flat && !flatPanel.hidden) {
+      trigger.focus({preventScroll:true});
       prepareRack(async ()=>{
         const layoutIntent=rackIntent;
         await solid?.prepareRestingRack(restingPose());
         if (intent!==destinationIntent || layoutIntent!==rackIntent || view.hidden) return;
-        // show() draws a frozen rack synchronously. Keep the flat covers on
-        // screen up to the same frame that reveals the finished glass cases.
-        if (solid && reducedMotion.matches) shelf.freeze();
-        applyShelfMode(flat,url);
+        // Keep the gallery visible until show() can draw at the final rack size.
+        shelf.freeze();
+        applyShelfMode(flat,url,trigger);
       },()=>intent===destinationIntent);
       return;
     }
-    applyShelfMode(flat,url);
+    applyShelfMode(flat,url,trigger);
   }
-  function applyShelfMode(flat:boolean,url:URL) {
+  function applyShelfMode(flat:boolean,url:URL,trigger:HTMLButtonElement) {
     if (flat) url.searchParams.set('view', 'flat');
+    else if(entryView==='flat' || shelfView.read()==='flat') url.searchParams.set('view','rack');
     else url.searchParams.delete('view');
     history.replaceState({...history.state, shelfColumn:columnKey, shelfAlbum:selectedKey}, '', url);
-    flatMode.setAttribute('aria-pressed',String(flat)); rackMode.setAttribute('aria-pressed',String(!flat));
-    (flat ? flatMode : rackMode).focus({preventScroll:true});
-    if (motion) { motion.reverseTo(flat); return; }
-    if (reducedMotion.matches || flat === !flatPanel.hidden || (flat && !solid)) { showDirectory(); return; }
-    prepareRack(()=>startShelfFlight(flat));
+    updateModeControls(flat);
+    trigger.focus({preventScroll:true});
+    if (flat) rackScroll=workspace.scrollTop;
+    showDirectory();
+    if (!flat) workspace.scrollTop=rackScroll;
   }
-  function startShelfFlight(flat:boolean) {
-    if (!solid) {showDirectory();return;}
-    if (!flat) paintAlbum();
-    if(flat) rackScroll=workspace.scrollTop;
-    shelf.freeze();
-    rackPanel.hidden=false;
-    view.classList.add('solid-flight');
-    view.classList.replace('has-rack','has-flat'); flatPanel.hidden=false;
-    flatShelf.show(columns,columnIndex(),rowIndex());
-    flatShelf.revealSelected();
-    motionScroll=trayScroll.scrollTop;
-    motionHeight=workspace.clientHeight;
-    shelfNavigation.inert=rackPanel.inert=flatPanel.inert=true;
-    motion=solid.travel(restingPose(),flatPanel,trayScroll,flat,view,showDirectory);
-  }
-  trayScroll.addEventListener('scroll',()=>{
-    if (motion && trayScroll.scrollTop!==motionScroll) showDirectory();
-  },{passive:true});
-  window.addEventListener('resize',()=>{ if (motion) showDirectory(); });
-  new ResizeObserver(()=>{
-    if (motion && motionHeight!==workspace.clientHeight) showDirectory();
-  }).observe(workspace);
-  reducedMotion.addEventListener('change',()=>{ if (reducedMotion.matches) showDirectory(); });
-  window.addEventListener('pagehide',e=>{clearMotion();if(!e.persisted){shelf.dispose();solid?.dispose();}});
+  window.addEventListener('pagehide',e=>{++rackIntent;if(!e.persisted){shelf.dispose();solid?.dispose();}});
   window.addEventListener('pageshow',event=>{ if (event.persisted) route(); });
-  flatMode.onclick = () => setShelfMode(true);
-  rackMode.onclick = () => setShelfMode(false);
+  flatMode.onclick = () => {settings.close();setShelfMode(true);};
+  rackMode.onclick = () => {settings.close();setShelfMode(false);};
+  viewSwitch.onclick = () => setShelfMode(flatMode.getAttribute('aria-pressed')!=='true',viewSwitch);
   function duration(secs: number) {
     const n = Math.floor(secs);
     return n ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') : '—';
   }
   const number = (n: number) => String(n).padStart(2,'0');
-  function renderSongs(album: Album, songs: LibrarySong[]) {
+  function renderSongs(album: Album, songs: LibrarySong[], target = albumSongs) {
     const rows = document.createDocumentFragment();
     for (const [i, song] of songs.entries()) {
       const li = document.createElement('li'), b = document.createElement('button');
       b.type = 'button'; b.className = 'track-row'; b.dataset.song = song.id;
-      b.onclick=()=>void playSong(song,album);
+      b.onclick=()=>{if(target===flatShelf.list)void playInGallery(song,album);else playSong(song,album);};
       b.onpointerenter=e=>{if (e.pointerType!=='touch') schedulePreparation(song,b);};
       b.onfocus=()=>schedulePreparation(song,b);
       b.onblur=b.onpointerleave=()=>{
@@ -317,7 +327,7 @@ export function mountLibrary(player: Player) {
       card.onclick=()=>files.track(songInColumn(song,columnKey));
       li.className='track-with-file';li.append(b,card);rows.append(li);
     }
-    albumSongs.replaceChildren(rows);
+    target.replaceChildren(rows);
   }
   function isCurrentRow(id:string) {
     return !!currentSong && (id===currentSong || nativeIds.get(id)===currentSong || (currentBundled && id==='included:default'));
@@ -332,13 +342,10 @@ export function mountLibrary(player: Player) {
     }
   }
   function paintShelfNavigation() {
-    const c=columnIndex(), column=columns[c];
+    const column=columns[columnIndex()];
     if (!column) return;
     el('shelf-number').textContent = number(rowIndex()+1); el('shelf-total').textContent = number(column.albums.length);
-    el('column-number').textContent = '歌单 / COLUMN ' + number(c+1) + ' / ' + number(columns.length);
-    el('column-title').textContent = column.title;
     el('shelf-arrows').hidden = column.albums.length < 2 || inspected();
-    el('column-arrows').hidden = columns.length < 2 || inspected();
   }
   function paintAlbum() {
     const i = index(), album = albums[i];
@@ -362,8 +369,7 @@ export function mountLibrary(player: Player) {
   }
   function showDirectory() {
     if (view.hidden) return;
-    const returnScroll=motion ? rackScroll : undefined;
-    clearMotion();
+    ++rackIntent;
     const wasInspecting = inspected();
     const requested = new URL(location.href).searchParams.get('directory') || 'shelf';
     const album=findAlbum(albums,requested);
@@ -377,27 +383,33 @@ export function mountLibrary(player: Player) {
       bookmarks.set(columnKey, selectedKey);
     }
     const hasBoxes = albums.length > 0;
-    const flat = hasBoxes && !inspected() && new URL(location.href).searchParams.get('view') === 'flat';
+    const requestedView=new URL(location.href).searchParams.get('view');
+    const flat = hasBoxes && (requestedView==='flat' || (!requestedView && !inspected() && entryView==='flat') || (inspected() && Boolean(history.state?.fromFlat)));
     const rack = hasBoxes && !flat;
+    const cueHost = rack ? rackPanel : flatPanel;
+    if (lyricCue.parentElement !== cueHost) cueHost.prepend(lyricCue);
     shelfNavigation.hidden = !rack;
-    el('shelf-modes').hidden = !hasBoxes || inspected();
-    flatMode.setAttribute('aria-pressed', String(flat));
-    rackMode.setAttribute('aria-pressed', String(!flat));
+    el('rack-column-field').hidden=!rack || inspected() || columns.length<2;
+    viewSwitch.hidden = el('shelf-modes').hidden = !hasBoxes || inspected();
+    updateModeControls(!!flat);
     rackPanel.hidden = !rack;
     rackPanel.inert=flat;
     flatPanel.hidden = !flat;
     view.classList.toggle('has-rack', rack);
     view.classList.toggle('has-flat', flat);
-    if (hasBoxes) el('library-title').textContent=flat?'专辑墙':lastZone?'分区音乐库':'Album Shelf';
-    if (rack && returnScroll!==undefined) workspace.scrollTop=returnScroll;
+    if (hasBoxes) el('library-title').textContent=flat?'专辑画廊':lastZone?'分区音乐库':'专辑架';
     if (!flat) flatShelf.hide();
     if (!rack) shelf.hide();
     if (!rack) solid?.pause();
     if (hasBoxes) {
       el('empty-directory').hidden = true;
       if (flat) {
-        flatShelf.show(columns, columnIndex(), rowIndex());
-        if (wasInspecting) flatShelf.focusSelected();
+        flatShelf.show(columns, columnIndex(), rowIndex(), inspected());
+        albumSongs.replaceChildren();
+        if (album) {
+          renderSongs(album, album.tracks, flatShelf.list);
+          if (!wasInspecting) flatShelf.focusPreview();
+        } else if (wasInspecting) flatShelf.focusSelected();
       } else {
         paintAlbum(); showRack();
       }
@@ -455,16 +467,17 @@ export function mountLibrary(player: Player) {
   }
   function indexZone(zone:string|null) {
     const {songs,playlists}=fullCatalog;
-    availableSongs=zone ? songs.filter(song=>!song.locations?.some(loc=>loc.list===zone)) : [];
     indexCatalog(zone ? zoneTracks(songs,zone) : songs,zone ? playlists.filter(list=>list.id===zone) : playlists);
   }
   function disconnected() {
     if (view.hidden) return;
     ++revision;
     catalogSignature=undefined;
+    syncPickerTarget(undefined);
     fullCatalog={songs:[],playlists:[]};indexCatalog([], []);
     document.getElementById('empty-directory')!.hidden = true;
     add.disabled = true;
+    removeTracks.disabled = true;
     retry.hidden = false;
     status.textContent = '无法读取 foobar2000 的音乐目录，请重试连接。';
   }
@@ -472,11 +485,13 @@ export function mountLibrary(player: Player) {
     const run = ++revision;
     retry.hidden = true;
     add.disabled = true;
+    removeTracks.disabled = true;
     if (!albums.length) status.textContent = '正在读取歌单…';
     try {
       await player.connect();
       const catalog=await readCatalog();
       if (run !== revision || view.hidden) return;
+      syncPickerTarget(catalog);
       const zone = new URL(location.href).searchParams.get('zone');
       view.querySelector('.library-heading .received-origins')?.remove();
       if(zone && zone!=='unfiled')el('library-title').after(senderLinks({zone}));
@@ -489,6 +504,7 @@ export function mountLibrary(player: Player) {
       }
       status.textContent = [message, catalog.legacyRead ? '' : '无法读取此浏览器以前收藏的歌曲。'].filter(Boolean).join(' ');
       add.disabled = busy || Boolean(zone && !catalog.playlists.some(list => list.id === zone));
+      removeTracks.disabled = !albums.length || !catalog.playlists.some(list=>list.id===zone);
     } catch {
       if (run === revision && !view.hidden) disconnected();
     }
@@ -496,6 +512,7 @@ export function mountLibrary(player: Player) {
   function route() {
     ++destinationIntent;
     destinationPicker.close();
+    if(settings.open)settings.close();
     cancelPreparation(); albumCandidate='';
     const url=new URL(location.href);
     const directory=url.searchParams.get('directory');
@@ -512,6 +529,8 @@ export function mountLibrary(player: Player) {
     const open = location.pathname.endsWith('/library.html'), changed = view.hidden === open;
     const zone = open ? new URL(location.href).searchParams.get('zone') : null;
     const scopeChanged = open && zone !== lastZone;
+    if(open && (changed || scopeChanged))entryView=shelfView.read();
+    if ((!open || scopeChanged) && zonePicker.open) zonePicker.close();
     if (scopeChanged) {
       el('library-title').parentElement?.querySelector('.received-origins')?.remove();
       shelfPositions.set(lastZone,{column:columnKey,bookmarks});
@@ -521,8 +540,8 @@ export function mountLibrary(player: Player) {
       lastZone=zone;
     }
     el<HTMLAnchorElement>('library-daily').href = dailyMusicUrl(zone);
-    el<HTMLAnchorElement>('zone-online-search').href = onlineSelectionUrl(zone);
     add.hidden = zone === 'unfiled';
+    removeTracks.hidden = !zone || zone==='unfiled';
     const back = el<HTMLAnchorElement>('return-player');
     back.href = zone ? './overview.html#' + encodeURIComponent(zone) : './music.html';
     back.querySelector('.action-label span')!.textContent = zone ? '返回分区' : '返回播放器';
@@ -530,7 +549,7 @@ export function mountLibrary(player: Player) {
     zoneShare.hidden=!zone || zone==='unfiled';
     back.closest('header')!.hidden = !zone;
     document.documentElement.dataset.screen = open ? 'shelf' : 'player';
-    el('library-title').textContent=zone?'分区音乐库':'Album Shelf';
+    el('library-title').textContent=zone?'分区音乐库':'专辑架';
     showPageNavigation(open ? 'shelf' : 'player', (page, href) => {
       if (page!=='shelf' && page!=='player') return false;
       visit(href);
@@ -552,7 +571,7 @@ export function mountLibrary(player: Player) {
         void refresh();
       } else showDirectory();
     } else {
-      ++revision; clearMotion(); shelf.hide(); flatShelf.hide(); solid?.pause();
+      ++revision; ++rackIntent; shelf.hide(); flatShelf.hide(); solid?.pause();
       document.title = el('track-title').textContent + ' · STRATA 音乐播放器';
       if (changed) el('track-title').focus({preventScroll:true});
     }
@@ -583,15 +602,16 @@ export function mountLibrary(player: Player) {
     if(!link.classList.contains('bar-title'))link.setAttribute('aria-label','打开盒内播放器');
   }
   function switchPlaybackView(event:MouseEvent) {
-    const link=(event.target as Element).closest<HTMLAnchorElement>('.bar-open,.bar-title,.bar-cover,[data-sheet-full]');
+    const link=(event.target as Element).closest<HTMLAnchorElement>('.bar-title,.bar-cover,[data-sheet-full]');
     if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     ++destinationIntent;
-    const destination=link.matches('.bar-open,[data-sheet-full]')?'player':'box';
+    const destination=link.matches('[data-sheet-full]')?'player':'current';
     const pending=player.pendingSong();
     if(pending) rememberDestination(destination,pending.song.id,pending.acceptedId || nativeKey(pending.song));
     else if(currentSong) rememberDestination(destination,currentSong,currentBundled?'included:default':undefined);
-    openDestination(destination,link);
+    if (destination==='player') openFullPlayer();
+    else player.openPlayer(link);
   }
   dock.addEventListener('click',switchPlaybackView);
   el('shelf-player').addEventListener('click',switchPlaybackView);
@@ -613,16 +633,14 @@ export function mountLibrary(player: Player) {
   }, {passive:false});
   prev.addEventListener('click', () => move('row', -1));
   next.addEventListener('click', () => move('row', 1));
-  el('column-prev').addEventListener('click', () => move('column', -1));
-  el('column-next').addEventListener('click', () => move('column', 1));
   view.addEventListener('keydown', event => {
-    if (motion || zonePicker.open || currentKey !== 'shelf' || !columns.length || event.altKey || event.ctrlKey || event.metaKey ||
+    if (settings.open || zonePicker.open || currentKey !== 'shelf' || !columns.length || event.altKey || event.ctrlKey || event.metaKey ||
         (event.target as Element).closest('input,select,textarea,[contenteditable="true"]')) return;
     const keys = { ArrowLeft: ['row',-1], ArrowRight: ['row',1], ArrowUp: ['column',1], ArrowDown: ['column',-1] } as const;
     const direction = keys[event.key as keyof typeof keys];
     if (direction) {
       if (!flatPanel.hidden) {
-        if ((event.target as Element).closest('.poster-filters') || !flatPanel.contains(event.target as Node)) return;
+        if (!flatPanel.contains(event.target as Node) && event.target!==settingsButton && event.target!==viewSwitch) return;
         event.preventDefault();flatShelf.step(event.key);return;
       }
       event.preventDefault();
@@ -634,7 +652,7 @@ export function mountLibrary(player: Player) {
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || document.querySelector('dialog[open]')) return;
     event.preventDefault();
-    if (!view.hidden && inspected()) { toggleInspect(); inspectButton.focus(); }
+    if (!view.hidden && inspected()) { toggleInspect(); if (flatPanel.hidden) inspectButton.focus(); }
     else if (!view.hidden && !flatPanel.hidden) setShelfMode(false);
     else previousScreen(new URL(location.href).searchParams.has('zone') ? './zones.html' : './overview.html');
   });
@@ -647,7 +665,8 @@ export function mountLibrary(player: Player) {
   function lastDestination(id:string):PlaybackDestination|undefined {
     try {
       const stored=sessionStorage.getItem('strata.playback.destination.'+id);
-      if(stored==='box' || stored==='player')return stored;
+      if(stored==='box')return 'current';
+      if(stored==='current' || stored==='player')return stored;
     } catch { /* The in-memory choice also works without session storage. */ }
     return destinations.get(id);
   }
@@ -664,18 +683,17 @@ export function mountLibrary(player: Player) {
     return !!currentSong && currentSong===id;
   }
   async function confirmCurrent(song:LibrarySong) {
-    if (player.pendingSong()) return selectedPlayback(song);
+    if (player.pendingSong()) return selectedPlayback(song) ? 'selected' : undefined;
     // foobar can advance between polls. A surface-only return must still refer
     // to the song the listener clicked.
     try {
       const state=await player.readState();
-      return state.playback!=='stopped' && !!state.track &&
-        (state.track.id===nativeKey(song) || !!(song.bundled && state.track.bundled));
-    } catch {return selectedPlayback(song);}
+      if (state.playback!=='stopped' && state.track &&
+        (state.track.id===nativeKey(song) || (song.bundled && state.track.bundled))) return state.playback;
+    } catch {if(selectedPlayback(song))return 'selected';}
   }
-  function openDestination(destination:PlaybackDestination,from?:HTMLElement) {
-    if (destination==='box') player.openPlayer(from);
-    else visit(new URL('./music.html',location.href).href);
+  function openFullPlayer() {
+    visit(new URL('./music.html',location.href).href);
   }
   function playSong(song: LibrarySong, group?: Album) {
     if (busy && !playJob) return;
@@ -683,32 +701,50 @@ export function mountLibrary(player: Player) {
     const intent=++destinationIntent;
     const trigger=document.activeElement instanceof HTMLElement?document.activeElement:undefined;
     const last=lastDestination(nativeKey(song)) || lastDestination(song.id);
-    function enter(destination:PlaybackDestination,current:boolean) {
+    function enter(destination:PlaybackDestination,current?:Awaited<ReturnType<typeof confirmCurrent>>) {
       if(intent!==destinationIntent)return;
       rememberDestination(destination,song.id,nativeKey(song));
       if (current) {
         if (!player.pendingSong()) lastFeedback?.cancel();
-        openDestination(destination,trigger);
-      } else startPlayback(song,group,destination,trigger);
+        if(destination==='player') openFullPlayer();
+        else if(current==='paused') player.resume();
+      } else startPlayback(song,group,destination);
     }
     function choose(destination:PlaybackDestination) {
       if (selectedPlayback(song)) void confirmCurrent(song).then(current=>enter(destination,current));
-      else enter(destination,false);
+      else enter(destination);
     }
     if (view.hidden) choose('player');
     else if (!last) destinationPicker.choose(song,choose,trigger);
     else void confirmCurrent(song).then(current=>{
       if(intent!==destinationIntent)return;
-      if(current) enter(last,true);
+      if(current) enter(last,current);
       else destinationPicker.choose(song,choose,trigger);
     });
   }
-  function startPlayback(song:LibrarySong,group:Album|undefined,destination:PlaybackDestination,trigger?:HTMLElement) {
+  async function playInGallery(song:LibrarySong,album:Album) {
+    if(busy && !playJob)return;
+    cancelPreparation();
+    const intent=++destinationIntent;
+    let start=!selectedPlayback(song);
+    if(!start && !player.pendingSong()){
+      try {
+        const state=await player.readState();
+        if(intent!==destinationIntent)return;
+        start=state.playback==='stopped' || !state.track ||
+          (state.track.id!==nativeKey(song) && !(song.bundled && state.track.bundled));
+        if(!start && state.playback==='paused')player.resume();
+      } catch {if(intent!==destinationIntent)return;start=true;}
+    }
+    if(start)startPlayback(song,album,'gallery');
+    toggleInspect();
+  }
+  function startPlayback(song:LibrarySong,group:Album|undefined,destination:PlaybackDestination|'gallery') {
     const sourceColumn=view.hidden ? '' : columnKey;
-    const origin=location.href;
-    const attempt=++selection, feedback=player.beginPlayback(song,trigger,destination);
+    const attempt=++selection, feedback=player.beginPlayback(song);
     lastFeedback=feedback;
-    if (destination==='player') openDestination('player',trigger);
+    if (destination==='player') openFullPlayer();
+    else status.textContent='正在准备播放「'+song.title+'」…';
     busy = true; add.disabled = true;
     // Only the latest queued selection needs a native play command.
     const start=async()=>{
@@ -725,16 +761,16 @@ export function mountLibrary(player: Player) {
           if(track===song)native=songInColumn(item,sourceColumn);
         }
         if(attempt!==selection)return;
-        if(native.id!==song.id) rememberDestination(lastDestination(song.id) || destination,native.id);
+        if(native.id!==song.id && destination!=='gallery') rememberDestination(lastDestination(song.id) || destination,native.id);
         // A box with one collected song continues in its source playlist.
         await player.play(native,ids.size>1?[...ids]:undefined);
         feedback.started(native.id);
-        if(attempt===selection && !view.hidden && location.href===origin)status.textContent='';
+        if(attempt===selection && !view.hidden)status.textContent='';
       } catch(error) {
         if(attempt!==selection)return;
         const message=playbackError(error,'播放失败，请检查桌面播放器或重新选歌。');
         feedback.failed(message);
-        if(!view.hidden && location.href===origin) {
+        if(!view.hidden) {
           status.textContent=message;
           if(error instanceof BridgeError && error.status===409)void refresh(message);
         }
@@ -747,72 +783,20 @@ export function mountLibrary(player: Player) {
   retry.addEventListener('click', () => void refresh());
   add.addEventListener('click', () => {
     if (!new URL(location.href).searchParams.has('zone')) { picker.click(); return; }
-    const choices = document.createDocumentFragment();
-    for (const song of availableSongs) {
-      const label = document.createElement('label'), check = document.createElement('input');
-      label.dataset.search=[song.title,song.artist,song.album].filter(Boolean).join(' ').toLocaleLowerCase();
-      check.type = 'checkbox'; check.value = song.id;
-      label.append(check, document.createTextNode([song.title, song.artist].filter(Boolean).join(' · ')));
-      choices.append(label);
-    }
-    zoneOptions.replaceChildren(choices);
-    zoneSearch.value='';
-    zoneSearch.hidden=!availableSongs.length;
-    zoneMessage.textContent = availableSongs.length ? '' : '音乐库中没有可添加的歌曲。';
-    zoneSubmit.disabled = true;
-    zonePicker.showModal();
+    if (lastZone && !busy) openZonePicker(fullCatalog,lastZone,'add');
   });
-  zoneSearch.addEventListener('input',()=>{
-    const query=zoneSearch.value.trim().toLocaleLowerCase();
-    let matches=0;
-    for(const option of zoneOptions.querySelectorAll('label')) {
-      option.hidden=!option.dataset.search!.includes(query);
-      if(!option.hidden) matches++;
-    }
-    zoneMessage.textContent=matches ? '' : '没有找到匹配的歌曲。';
-  });
-  zoneOptions.addEventListener('change', () => {
-    zoneSubmit.disabled = !zoneOptions.querySelector('input:checked');
-  });
-  zoneCancel.addEventListener('click', () => zonePicker.close());
-  zonePicker.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  zonePicker.querySelector('form')!.addEventListener('submit', async event => {
-    event.preventDefault();
-    const zone = new URL(location.href).searchParams.get('zone');
-    const selected = new Set(Array.from(zoneOptions.querySelectorAll<HTMLInputElement>('input:checked'), box => box.value));
-    if (!zone || !selected.size || busy) return;
-    const songs = availableSongs.filter(song => selected.has(song.id));
-    busy = true;
-    zoneSubmit.disabled = zoneCancel.disabled = zoneOptions.inert = true;
-    try {
-      const ids: string[] = [];
-      for (const song of songs) ids.push((await desktopSong(song)).id);
-      await bridgeFetch('library-zone-add?' + new URLSearchParams({zone}), { method: 'POST', body: JSON.stringify(ids) });
-      zonePicker.close();
-      await refresh();
-    } catch {
-      zoneMessage.textContent = '未能完成添加，请检查 foobar2000 连接后重试。';
-    } finally {
-      busy = false;
-      zoneSubmit.disabled = zoneCancel.disabled = zoneOptions.inert = false;
-      add.disabled = !retry.hidden;
-    }
-  });
+  removeTracks.onclick=()=>{
+    if (busy || !lastZone) return;
+    settings.close();
+    openZonePicker(fullCatalog,lastZone,'remove');
+  };
   picker.addEventListener('change', async () => {
     const files = Array.from(picker.files || []);
     picker.value = '';
     if (!files.length || busy) return;
     busy = true;
     add.disabled = true;
-    const failed: string[] = [];
-
-    for (const [i, file] of files.entries()) {
-      status.textContent = '正在添加 ' + (i + 1) + ' / ' + files.length + ' · ' + file.name;
-      try {
-        await player.connect();
-        await bridgeFetch('library-import?' + new URLSearchParams({ name: file.name }), { method: 'POST', body: file });
-      } catch { failed.push(file.name); }
-    }
+    const failed=await importSongs(files,player.connect,text=>{status.textContent=text;});
     try {
       await refresh(failed.length ? '未能保存：' + failed.join('、') : '');
     } finally { busy = false; add.disabled = !retry.hidden; }
@@ -824,3 +808,10 @@ export function mountLibrary(player: Player) {
   route();
   return { disconnected, setNowPlaying };
 }
+
+
+
+
+
+
+

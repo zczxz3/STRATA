@@ -1,10 +1,15 @@
 <section id="caption-sheet" aria-label="歌词字幕">
   <div class="caption-tools">
     <h2>歌词字幕</h2>
+    <details class="caption-options"><summary>歌词选项</summary><div>
     <label>来源 <select id="caption-source" title="在线歌词通过曲目信息匹配。仅本地只读取 LRC 和歌曲标签。"><option value="auto">自动</option><option value="local">仅本地</option><option value="lrclib">LRCLIB</option><option value="netease">网易云音乐</option></select></label>
     <button type="button" id="caption-translate" aria-pressed="true" hidden>译文</button>
+    <button type="button" id="caption-search" aria-haspopup="dialog">搜索歌词</button>
+    <button type="button" id="caption-reset" hidden>取消手选版本</button>
     <button type="button" id="caption-import">导入 LRC</button>
     <input type="file" id="caption-file" accept=".lrc" hidden>
+    </div></details>
+    <p id="caption-search-hint">右键歌词区，或在「歌词选项」里点「搜索歌词」，即可选择歌词版本。</p>
   </div>
   <div class="caption-info">
     <span id="caption-status" role="status"></span>
@@ -22,5 +27,6 @@
     </label>
     <button id="caption-follow" type="button" hidden>回到当前句</button><button id="caption-retry" type="button" hidden>重试</button>
   </div>
-  <div id="caption-lines" tabindex="0" aria-label="歌词正文"></div>
+  <div id="caption-lines" tabindex="0" aria-label="歌词正文" aria-describedby="caption-search-hint"></div>
 </section>
+

@@ -247,7 +247,6 @@ export function identityScan(canvas: HTMLCanvasElement, reduced: MediaQueryList,
     const left = Math.max(12, Math.min(eyeX - 153 * scale, w - 12 - 312 * scale));
     const detailWidth = Math.min(530, (w - 12 - left) / scale);
     sheet.style.setProperty('--detail-width', detailWidth + 'px');
-    sheet.style.setProperty('--record-line-width', (w - Math.max(16, w * .07) - left) / scale + 'px');
     sheet.toggleAttribute('data-wide-details', detailWidth >= 450);
     // Lift the shared eye line only when the last row needs room above the footer.
     eyeY = Math.min((w <= 660 ? .366 : .402) * h, h - 12 - (sheet.offsetHeight - 9) * scale);

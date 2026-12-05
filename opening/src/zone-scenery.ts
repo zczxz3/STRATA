@@ -52,27 +52,19 @@ export function bankCache(atlas:HTMLImageElement,invalidate:()=>void,frames:numb
   }
   return {
     setActive,
-    draw(ctx:CanvasRenderingContext2D,dx:number,dy:number,t:number,view:{left:number;top:number;right:number;bottom:number},emphasizeEdges:boolean) {
+    draw(ctx:CanvasRenderingContext2D,dx:number,dy:number,t:number,view:{left:number;top:number;right:number;bottom:number}) {
       const distantOpacity=isDarkField() ? .36 : 1;
       for (const b of banks) {
         if (!b.ready) continue;
         const depth=b.prisms[0].depth;
         const x=b.left-500+dx+Math.sin(t*.16)*9*depth,y=b.top-282+dy+Math.sin(t*.18+.7)*6*depth;
         if (x>view.right || x+b.width<view.left || y>view.bottom || y+b.height<view.top) continue;
-        let opacity=distantOpacity;
-        if (emphasizeEdges) {
-          // Keep the same moving banks in both fields. Bring up their edges around the dark map.
-          const nx=(2*x+b.width-view.left-view.right)/(view.right-view.left);
-          const ny=(2*y+b.height-view.top-view.bottom)/(view.bottom-view.top);
-          const edge=Math.min(1,Math.max(0,(Math.max(Math.abs(nx),Math.abs(ny))-.28)/.66));
-          opacity=.065+.26*edge*edge*(3-2*edge);
-        }
         // Ease back through the same poses at either end so the ambient wave loops seamlessly.
         const phase=(1-Math.cos(t*.46))*.5*(frames-1);
         const lo=Math.min(b.ready-1,Math.floor(phase)),hi=Math.min(b.ready-1,lo+1);
         const f=hi===lo ? 0 : phase-lo;
         function stamp(frame:number,alpha:number) {
-          ctx.globalAlpha=alpha*opacity;
+          ctx.globalAlpha=alpha*distantOpacity;
           ctx.drawImage(b.sheet,frame%columns*b.sw,Math.floor(frame/columns)*b.sh,
             b.sw,b.sh,x,y,b.width,b.height);
         }
@@ -88,4 +80,5 @@ export function bankCache(atlas:HTMLImageElement,invalidate:()=>void,frames:numb
     },
   };
 }
+
 

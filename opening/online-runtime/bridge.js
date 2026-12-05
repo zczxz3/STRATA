@@ -145,6 +145,9 @@ const lists = new Map()   // playlist id -> { body, until }: the last answer for
 
 const qq = require('./qq.js')({ DATA, dpapi, known })
 const kugou = require('./kugou.js')({ DATA, dpapi })
+let standard, kuwo
+const standardAccount = () => standard ??= require('./kugou.js')({ DATA, dpapi, standard:true })
+const kuwoAccount = () => kuwo ??= require('./kuwo-account.js')({ DATA, dpapi })
 const adapters = {
     ne: {status:()=>({login:!!ne.cookie,user:ne.user}), stream, meta:neMeta},
     qq,
@@ -152,6 +155,12 @@ const adapters = {
 }
 
 const routes = {
+    '/kgs/account':()=>standardAccount().status(),
+    ...Object.fromEntries(['qr','qr/check','logout','playlists','playlist/:id','search'].map(op=>
+        ['/kgs/'+op,(...args)=>standardAccount().routes['/kg/'+op](...args)])),
+    '/kuwo/account':()=>kuwoAccount().status(),
+    '/kuwo/open':q=>kuwoAccount().open(q),
+    '/kuwo/logout':()=>kuwoAccount().logout(),
     async '/status'() {
         return {ok:true,...Object.fromEntries(Object.entries(adapters).map(([id,adapter])=>[musicProviders[id].account,adapter.status()]))}
     },

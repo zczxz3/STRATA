@@ -1,5 +1,36 @@
 const isHash = id => typeof id === 'string' && /^[a-f\d]{32}$/i.test(id)
 
+function krcCaptions(raw) {
+    const lines = []
+    for (const match of raw.matchAll(/^\[(\d+),\d+\]([^\r\n]*)/gm)) {
+        const ms = Number(match[1])
+        const stamp = '[' + Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.' + String(ms % 1000).padStart(3, '0') + ']'
+        lines.push({ stamp, text: match[2].replace(/<\d+,\d+,-?\d+>/g, '').trim() })
+    }
+    if (!lines.some(line => line.text)) return null
+    const offset = raw.match(/^\[offset:\s*[+-]?\d+\s*\]/im)?.[0]
+    const text = [offset, ...lines.map(line => line.stamp + line.text)].filter(Boolean).join('\n')
+    const encoded = raw.match(/^\[language:([^\]]+)\]/m)?.[1]
+    if (!encoded) return { text }
+    let languages
+    try { languages = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')).content }
+    catch { return { text } }
+    if (!Array.isArray(languages)) return { text }
+    // Type 1 is the translation. Type 0 can contain phonetic guides for the same lines.
+    const translations = languages.filter(item => item?.type === 1 && Array.isArray(item.lyricContent))
+    const words = (translations.find(item => item.language === 0) || translations[0])?.lyricContent
+    if (!words) return { text }
+    const aligned = words.length === lines.length ? lines : lines.filter(line => line.text)
+    if (words.length !== aligned.length) return { text }
+    const translation = []
+    for (const [i, parts] of words.entries()) {
+        if (!Array.isArray(parts)) continue
+        const verse = parts.filter(part => typeof part === 'string').join('').trim()
+        if (verse) translation.push(aligned[i].stamp + verse)
+    }
+    return translation.length ? { text, translation: [offset, ...translation].filter(Boolean).join('\n') } : { text }
+}
+
 function song(row) {
     const hash = row.FileHash || row.hash
     if (!isHash(hash)) return null
@@ -128,7 +159,16 @@ module.exports = function kugouLibrary(call) {
         const result = await call('search_lyric', { hash })
         const candidate = result.candidates?.find(c => c.id && c.accesskey)
         if (!candidate) return { text:'' }
-        const lyrics = await call('lyric', { id:candidate.id, accesskey:candidate.accesskey, fmt:'lrc', decode:true })
+        const params = { id:candidate.id, accesskey:candidate.accesskey, decode:true }
+        if (Number(candidate.contenttype) !== 1) {
+            try {
+                const raw = (await call('lyric', { ...params, fmt:'krc' })).decodeContent || ''
+                const doc = krcCaptions(raw)
+                if (doc) return doc
+                if (/^\s*\[\d+:\d+[.:\]]/m.test(raw)) return { text:raw }
+            } catch { /* Some recordings are only available as ordinary LRC. */ }
+        }
+        const lyrics = await call('lyric', { ...params, fmt:'lrc' })
         return { text:lyrics.decodeContent || '' }
     }
     async function record(params) {

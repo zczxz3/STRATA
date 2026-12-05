@@ -38,25 +38,6 @@ button.field-switch {
   border: 1px solid currentColor; background: linear-gradient(90deg,currentColor 50%,transparent 50%);
 }
 button.field-switch:hover { color: var(--field-accent); }
-.record-tools { display: flex; align-items: center; align-self: flex-start; gap: 2px; }
-@media (max-width: 640px) {
-  .record-tools { flex-direction: column; align-items: flex-end; }
-  .record-sheet .record-tools button { min-height: 36px; padding: 4px; }
-}
-
-/* In the reading views the paper, ink and reflected type change together. */
-html[data-field=light] .record-plane {
-  --type-reflection: -.11em .45em .18em rgb(32 116 116 / .32), -.17em .59em .27em rgb(35 110 110 / .14);
-}
-html[data-field=light] .record-sheet { --signal-fill:#e65e65; --glass:#277f80; }
-html[data-field=light] .record-sheet :is(input:not([type=checkbox]),textarea):focus-visible {
-  background-image:linear-gradient(100deg,#f4dadd,transparent 96%);caret-color:var(--field-accent);
-}
-html[data-field=light] .record-sheet .album-note-editor textarea { background-color:#ecefee;color:var(--field-ink); }
-html[data-field=light] .file-marks button[aria-pressed=true] { color:var(--field-accent); }
-html[data-field=light] .share-cover::before { filter:grayscale(1);mix-blend-mode:multiply; }
-html[data-field=light] .share-dialog input[type=checkbox]:is(:checked,:indeterminate) { background:#272c2e;color:white; }
-
 /* Native controls and HUDs share the ink, paper and accent of the active field. */
 html[data-field=dark] .terminal-home {
   --paper:var(--field-floor); --ink:var(--field-ink); --accent:var(--field-accent); --rule:var(--field-rule);
@@ -69,7 +50,7 @@ html[data-field=dark] .zones-page {
 }
 html[data-field=dark] .zone-caption { color:var(--field-ink);text-shadow:0 1px 5px #080a0b,0 0 10px #080a0b; }
 html[data-field=dark] :is(.zone-cluster small,.zone-rename) { color:var(--field-accent); }
-html[data-field=dark] :is(.zone-action,.map-controls,.zone-rename,.zone-retry,.online-qr) {
+html[data-field=dark] :is(.zone-action,.map-controls,.zone-rename,.zone-retry) {
   background:var(--field-panel);border-color:var(--field-rule);
 }
 html[data-field=dark] :is(.map-controls button,.zone-rename):is(:hover,:focus-visible) { background:var(--field-raised); }
@@ -94,8 +75,8 @@ html[data-field=dark] .main-keys :is(#toggle,[aria-pressed=true]) {background:#9
 html[data-field=dark] #identity-profile { --ink:var(--field-accent); }
 html[data-field=dark] #identity-scan,
 html[data-field=dark] .receipt-profile::before {filter:invert(1) grayscale(1);mix-blend-mode:screen}
-html[data-field=dark] :is(#identity-actions button,#identity-form input,#identity-terminal,.scene-controls button,.cue-controls button,#voice-caption,#developer-access) {color:var(--field-ink)}
-html[data-field=dark] :is(.scene-controls button,.cue-controls button,#developer-access,#identity-actions button,#identity-terminal):is(:hover,:focus-visible) {background-color:var(--field-raised);color:var(--field-accent)}
+html[data-field=dark] :is(#identity-actions button,#identity-form input,.scene-controls button,.cue-controls button,#voice-caption,#developer-access) {color:var(--field-ink)}
+html[data-field=dark] :is(.scene-controls button,.cue-controls button,#developer-access,#identity-actions button):is(:hover,:focus-visible) {background-color:var(--field-raised);color:var(--field-accent)}
 html[data-field=dark] :is(#identity-notice,.identity-field label small) {color:var(--field-muted)}
 html[data-field=dark] .redacted {background-color:#d3d8d8}
 html[data-field=dark] #identity-form input {caret-color:var(--field-accent)}

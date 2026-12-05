@@ -8,7 +8,7 @@ import { ramp } from './frame-easing';
 import cues from './opening-cues.json';
 import { identityProfile, type ProfileEntry } from './identity';
 import { previousScreen } from './overview-nav';
-import { hidePageNavigation, showPageNavigation } from './page-navigation';
+import { showPageNavigation } from './page-navigation';
 import { apiPrefix } from '../bridge-paths.mjs';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,14 +18,13 @@ const field = find<HTMLCanvasElement>('boot-field');
 const labels = find('labels');
 const caption = find('voice-caption');
 const captionLayer = caption.closest('.voice-caption-layer')!;
-const play = find<HTMLButtonElement>('play');
-play.before(fieldSwitch());
+stage.querySelector('.scene-controls')!.append(fieldSwitch());
 const access = find<HTMLButtonElement>('developer-access');
 const sound = find<HTMLButtonElement>('sound');
 const gentle = matchMedia('(prefers-reduced-motion: reduce)');
 let identity: ReturnType<typeof identityProfile> | undefined;
 const params = new URLSearchParams(location.search);
-let holdWelcome = params.get('view') === 'welcome';
+const holdWelcome = params.get('view') === 'welcome';
 const voice = find<HTMLAudioElement>('voice');
 const developerCue = find<HTMLAudioElement>('developer-cue');
 const { fps, lastFrame, logoSettledFrame, welcomeCompleteFrame } = cues;
@@ -50,7 +49,8 @@ const welcomeDissolveMs = 720;
 function createOpeningArt() {
   const instrument = startupInstrument(document.querySelector('#cine-svg')!, field, find<HTMLCanvasElement>('boot-trail'));
   const drawCorners = welcomeCorners(find('welcome-corners'));
-  voice.src = import.meta.env.BASE_URL + 'instrument/opening-voice.wav';
+  voice.src = import.meta.env.BASE_URL + (import.meta.env.VITE_STRATA_BUNDLED_DEMO === '0'
+    ? 'instrument/opening-voice.wav' : 'instrument/opening-voice.flac');
   void instrument.ready.then(() => paint(frame)).catch(() => {
     find('media-status').textContent = '方块素材读取失败。';
   });
@@ -61,7 +61,6 @@ let art: ReturnType<typeof createOpeningArt> | undefined;
 function setState(next: State) {
   state = next;
   page.dataset.state = next;
-  play.hidden = next === 'playing';
   access.hidden = next === 'profile';
   updateSoundButton();
 }
@@ -234,24 +233,8 @@ async function startNarration() {
 }
 // Rejoin the visual timeline when the audio first becomes playable or recovers from buffering.
 voice.addEventListener('playing', alignNarration);
-function run(rewind: boolean) {
-  if (developerEntry && !rewind) return;
-  if (rewind) {
-    delete document.documentElement.dataset.screen;
-    hidePageNavigation();
-    colorPass?.cancel();
-    colorPass = undefined;
-    developerCue.pause();
-    developerEntry = cueFailed = false;
-    identity?.hide();
-    holdWelcome = false;
-    setState('ready');
-    stopNarration();
-    voice.currentTime = 0;
-    needsSoundGesture = false;
-    art?.instrument.columns.reset();
-    paint(0);
-  }
+function run() {
+  if (developerEntry) return;
   timelineStart = performance.now() - frame * 1000 / fps;
   setState('playing');
   if (document.hidden) {
@@ -261,7 +244,6 @@ function run(rewind: boolean) {
   schedule();
   void startNarration();
 }
-play.addEventListener('click', () => void run(true));
 function playDeveloperCue() {
   cueFailed = false;
   if (developerCue.error) developerCue.load();
@@ -331,7 +313,7 @@ window.addEventListener('keydown', e => {
 });
 stage.addEventListener('click', event => {
   if (event.target instanceof Element && event.target.closest('button, a')) return;
-  if (state === 'ready') run(false);
+  if (state === 'ready') run();
   else if (state === 'playing' && !developerEntry && needsSoundGesture && !voice.muted) startNarration();
 });
 function locate(e: PointerEvent, press: boolean) {
@@ -368,7 +350,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else if (resumeOnShow) {
     resumeOnShow = false;
-    void run(false);
+    run();
   } else {
     paint(frame);
     if (state === 'ended' && (!gentle.matches || !holdWelcome)) schedule();
@@ -393,5 +375,5 @@ if (requested !== null && Number.isFinite(Number(requested))) {
 } else {
   setState('ready');
   paint(0);
-  run(false);
+  run();
 }

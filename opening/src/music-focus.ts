@@ -1,3 +1,41 @@
+export function playerBlurSetting() {
+  const preference = 'strata.player-blur.v1';
+  const label = document.createElement('label');
+  label.className = 'player-blur-setting';
+  label.innerHTML = '<span>播放器模糊强度</span><span data-value aria-hidden="true"></span><input type="range" min="0" max="100" step="5" value="100">';
+  const slider = label.querySelector('input')!;
+  const value = label.querySelector<HTMLElement>('[data-value]')!;
+  const lens = document.querySelector<HTMLElement>('.deck-lens');
+
+  function apply() {
+    const percent = slider.valueAsNumber;
+    const description = percent === 0 ? '关闭' : percent + '%';
+    value.textContent = description;
+    slider.setAttribute('aria-valuetext', description);
+    if (lens) {
+      lens.hidden = percent === 0;
+      lens.style.setProperty('--player-blur-scale', String(percent / 100));
+    }
+  }
+  function restore() {
+    try {
+      const saved = localStorage.getItem(preference);
+      slider.value = saved?.trim() && Number.isFinite(Number(saved)) ? saved : slider.max;
+    } catch { /* Keep the current value if storage is unavailable. */ }
+    apply();
+  }
+  slider.addEventListener('input', () => {
+    apply();
+    try { localStorage.setItem(preference, slider.value); } catch { /* Still applies on this page. */ }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === preference || event.key === null) restore();
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) restore(); });
+  restore();
+  return label;
+}
+
 export function attachMusicFocus(deck: HTMLElement) {
   const lens = deck.querySelector<HTMLElement>('.deck-lens')!;
   const hover = matchMedia('(any-hover: hover) and (any-pointer: fine)');
@@ -21,7 +59,7 @@ export function attachMusicFocus(deck: HTMLElement) {
     lens.style.setProperty('--focus-y', (100 * (y - rect.top) / rect.height).toFixed(2) + '%');
   }
   function update() {
-    if (!frame) frame = requestAnimationFrame(position);
+    if (!lens.hidden && !frame) frame = requestAnimationFrame(position);
   }
   function reset() {
     pointer = null;

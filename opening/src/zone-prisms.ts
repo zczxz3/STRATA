@@ -120,9 +120,10 @@ export function zoneField(canvas:HTMLCanvasElement, {mini=false,overview=false}=
   function drawScenery(view:ViewBounds,s:number,swayX:number,swayY:number,survey:boolean) {
     const {left,right,top,bottom}=view;
     if (survey) {
-      ctx.fillStyle='rgba(158,177,183,.23)';
+      ctx.fillStyle='rgba(158,177,183,.12)';
       ctx.fill(marks ??= surveyMarks(view,s));
     }
+    if(overview)return;
     // Adjacent stretches of the opening field share one ground plane with the song banks.
     const tileW=1150,tileH=710;
     ctx.lineWidth=.8/s; ctx.strokeStyle='rgba(88,106,122,.17)'; ctx.beginPath();
@@ -131,8 +132,7 @@ export function zoneField(canvas:HTMLCanvasElement, {mini=false,overview=false}=
       for (let col=Math.ceil((left-695-stagger)/tileW);col<=Math.floor((right+690-stagger)/tileW);col++) {
         const dx=col*tileW+stagger;
         if (dy+425<top || dy-420>bottom) continue;
-        scenery?.draw(ctx,dx,dy,t,view,survey);
-        if (survey) continue;
+        scenery?.draw(ctx,dx,dy,t,view);
         for (const [gx,gy] of [[-315,-110],[265,-139],[143,161],[-459,246]]) {
           const x=gx+dx+swayX*.4,y=gy+dy+swayY*.4;
           ctx.moveTo(x-71,y);ctx.lineTo(x+65,y);ctx.moveTo(x,y-55);ctx.lineTo(x,y+48);
@@ -216,12 +216,10 @@ export function zoneField(canvas:HTMLCanvasElement, {mini=false,overview=false}=
       requestedAtlas=true;
       void loadAtlas().then(()=>{decoded=true;updateVisibility();}).catch(()=>{});
     }
-    if (decoded) {
+    if (decoded && !overview) {
       if (!scenery) {
-        const touchAnimation=touch.matches && animatedMap();
-        const still=reduced.matches || (touch.matches && !touchAnimation);
-        const frames=still ? 1 : touchAnimation ? 4 : mini ? 8 : 12;
-        const resolution=touchAnimation ? .5 : mini ? .56 : 1;
+        const frames=reduced.matches || touch.matches ? 1 : mini ? 8 : 12;
+        const resolution=mini ? .56 : 1;
         scenery=bankCache(atlas,requestPaint,frames,resolution);
       }
       scenery.setActive(true);
@@ -253,4 +251,7 @@ export function zoneField(canvas:HTMLCanvasElement, {mini=false,overview=false}=
     },
   };
 }
+
+
+
 

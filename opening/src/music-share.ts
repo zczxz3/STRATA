@@ -4,7 +4,7 @@ import {musicZones,readCatalog,type LibrarySong} from './catalog';
 import {zoneName} from './zone-name';
 import {openShareFile,type ShareSelection} from './share-entry';
 import './music-share.css';
-import {printValue,recordHeader} from './record-sheet';
+import {recordHeader} from './record-sheet';
 
 import { providerName } from '../music-providers.mjs';
 const keys=Object.keys(profileLabels) as ProfileKey[];
@@ -15,10 +15,10 @@ let generation=0;
 dialog.setAttribute('aria-labelledby','share-heading');status.setAttribute('role','status');
 plane.append(header,body,status);dialog.append(plane);document.body.append(dialog);
 dialog.addEventListener('close',()=>{generation++;body.replaceChildren();});
-function begin(title:string,english:string) {
-  setTitle(title,english);body.replaceChildren();status.textContent='';
+function begin(title:string) {
+  setTitle(title);body.replaceChildren();status.textContent='';
   if(!dialog.open)dialog.showModal();
-  dialog.scrollTop=0;
+  body.scrollTop=0;
   return ++generation;
 }
 function check(label:string) {
@@ -69,7 +69,7 @@ function download(share:MusicShare) {
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 export async function compose(selection:ShareSelection={}) {
-  const run=begin('分享音乐','SHARE MUSIC');status.textContent='正在读取可分享的在线歌曲…';
+  const run=begin('分享音乐');status.textContent='正在读取可分享的在线歌曲…';
   let groups:Choice[];
   try {groups=await choices(selection);} catch {
     if(run===generation){status.textContent='未能读取音乐分区，请确认 foobar2000 已连接。';body.append(action('重试',()=>void compose(selection)),action('打开收到的档案',openShareFile));}return;
@@ -95,14 +95,14 @@ export async function compose(selection:ShareSelection={}) {
       const share=readShare({format:'strata.music',version:1,title:title.input.value,author:author.input.value,note:note.input.value,
         fields:Object.fromEntries([...disclosed].filter(([,input])=>input.checked).map(([k])=>[k,identity[k]])),
         groups:selectionRows.map(row=>({name:row.name,tracks:row.selected()})).filter(g=>g.tracks.length)});
-      setTitle('导出预览','EXPORT PREVIEW');body.replaceChildren(cover(share));status.textContent='';
+      setTitle('导出预览');body.replaceChildren(cover(share));status.textContent='';
       for(const g of share.groups) {
         const summary=node('details'),rows=node('ol');summary.open=true;
         summary.append(node('summary',g.tracks.length+' · '+g.name));for(const t of g.tracks){const li=node('li');li.append(trackText(t));rows.append(li);}
         summary.append(rows);body.append(summary);
       }
       const actions=node('footer');
-      actions.append(action('返回编辑',()=>{setTitle('分享音乐','SHARE MUSIC');body.replaceChildren(editor);status.textContent='';}),action('导出 .strata',()=>{
+      actions.append(action('返回编辑',()=>{setTitle('分享音乐');body.replaceChildren(editor);status.textContent='';}),action('导出 .strata',()=>{
         try{download(share);status.textContent='音乐档案已导出。';}catch(e){status.textContent=e instanceof Error?e.message:'未能导出音乐档案。';}
       }));body.append(actions);dialog.scrollTop=0;
     } catch(e){status.textContent=title.input.value.trim() && e instanceof Error?e.message:'请填写档案标题。';}
@@ -123,10 +123,10 @@ export async function compose(selection:ShareSelection={}) {
     all.input.disabled=expand.disabled=!boxes.length;
     all.input.onchange=()=>{for(const b of boxes)b.checked=all.input.checked;mark();};list.onchange=mark;
     const countLabel=node('div','','share-available');
-    const number=node('b');printValue(number,String(group.tracks.length));
+    const number=node('b');number.textContent=String(group.tracks.length);
     countLabel.append(number,node('span','首可分享'));
     const name=all.wrap.querySelector('span')!;
-    printValue(name,group.name);
+    name.textContent=group.name;
     if(group.skipped)countLabel.append(node('small','略过 '+group.skipped+' 首非平台曲目'));
     row.append(all.wrap,countLabel,expand);
     section.append(row,list);editor.append(section);selectionRows.push({name:group.name,selected});mark();

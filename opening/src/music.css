@@ -40,7 +40,8 @@ button:disabled, input:disabled { cursor: wait; opacity: .48; }
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
   --lens-width: clamp(330px, 46vw, 850px);
   --lens-height: clamp(205px, 48vh, 570px);
-  backdrop-filter: blur(clamp(3.8px, .36vw, 6px));
+  --lens-radius: clamp(3.8px, .36vw, 6px);
+  backdrop-filter: blur(calc(var(--lens-radius) * var(--player-blur-scale, 1)));
   mask-image: radial-gradient(ellipse var(--lens-width) var(--lens-height) at var(--focus-x, 43%) var(--focus-y, 45%),
     transparent 33%, #0001 51%, #0006 74%, #000c 102%, #000e 135%);
   transition: --focus-x 150ms ease-out, --focus-y 150ms ease-out;
@@ -95,7 +96,6 @@ button:disabled, input:disabled { cursor: wait; opacity: .48; }
 .transport-time span, #duration { color: #515c64; }
 .track-metadata { overflow-wrap: anywhere; }
 .track-metadata-actions { display:inline-flex; flex-wrap:wrap; gap:0 8px; margin-top:8px; max-width:100%; }
-#artist { font-size: clamp(14px, 1.35vw, 21px); margin-bottom: 4px; }
 #track-title {
   display: inline; color: var(--red); font: 700 clamp(36px, 4.4vw, 68px)/1.08 Barlow, sans-serif; letter-spacing: -.04em;
   text-decoration: underline; text-decoration-thickness: .052em; text-underline-offset: .12em; overflow-wrap: anywhere;
@@ -200,7 +200,7 @@ button:disabled, input:disabled { cursor: wait; opacity: .48; }
 #player-captions .caption-verse { font-size: clamp(16px, 1.36vw, 21px); line-height: 1.45; }
 #player-captions .caption-verse small { font-size: .82em; }
 @media (max-width: 760px) {
-  .deck-lens { --lens-width: 84vw; --lens-height: 56vh; backdrop-filter: blur(2.3px); }
+  .deck-lens { --lens-width: 84vw; --lens-height: 56vh; --lens-radius: 2.3px; }
   .desk { grid-template: "record" auto "controls" auto "monitors" auto / minmax(0,1fr); align-content: start; padding: 20px clamp(16px, 4.5vw, 32px); row-gap: 20px; }
   .controls { grid-template: "album level" auto "album console" auto / minmax(0, 1fr) minmax(168px, 1.5fr); gap: 6px clamp(16px, 4vw, 28px); align-items: start; }
   .album-bay { grid-area: album; }

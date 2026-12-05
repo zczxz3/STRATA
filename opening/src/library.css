@@ -134,19 +134,3 @@ html[data-screen="shelf"], html.open-on-library { background:var(--field-floor);
 @media (max-width:740px) and (orientation:portrait) {
   .is-reading .album-file { top:47%; overflow-y:auto; overscroll-behavior:contain; pointer-events:auto; }
 }
-#zone-tracks {width:min(420px,calc(100vw - 32px));max-height:82dvh;box-sizing:border-box;padding:22px;
-  border:1px solid #92999e;background:var(--field-panel);color:var(--field-ink)}
-#zone-tracks::backdrop {background:#20293040}
-#zone-tracks h2 {margin:0 0 14px;font-size:20px}
-#zone-track-search {width:100%;margin-block:12px 4px;padding:8px 4px;border:0;border-bottom:1px solid #596166;background:transparent;color:inherit;font:inherit}
-#zone-track-options {max-height:45dvh;overflow:auto;overscroll-behavior:contain}
-#zone-track-options label[hidden] {display:none}
-#zone-track-options label {display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 2px;
-  border-bottom:1px solid #35393d;cursor:pointer;overflow-wrap:anywhere}
-#zone-track-options input {accent-color:#8b1e2b}
-#zone-track-message {font-size:14px;color:var(--field-muted)}
-.zone-track-actions {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px}
-.zone-track-actions a {margin-right:auto}
-.zone-track-actions button {padding:8px 12px;border:1px solid #a3a9ac;background:transparent;color:inherit;cursor:pointer}
-.zone-track-actions button[type=submit] {background:#81212d;color:white;border-color:#81212d}
-.zone-track-actions button:disabled {opacity:.5;cursor:default}

@@ -6,12 +6,13 @@ import { onlineRuntime, onlineRecord, onlineCover } from './online-runtime.mjs';
 import { onlineSources } from './online-sources.mjs';
 import { createReadStream } from 'node:fs';
 import { access, open, stat } from 'node:fs/promises';
-import { lyricTags, lyricEncodings, findCaptions, importCaptions } from './foobar-lyrics.mjs';
+import { lyricTags, lyricEncodings, findCaptions, importCaptions, searchCaptions, previewCaptions,
+  validCaptionCandidate, saveCaptionChoice, clearCaptionChoice } from './foobar-lyrics.mjs';
 import { dirname, extname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { apiPrefix, streamPrefix, beefwebApi } from './bridge-paths.mjs';
-import { providerName } from './music-providers.mjs';
+import { providerName, isMusicProvider } from './music-providers.mjs';
 import { playDesktopNarration } from './desktop-narration.mjs';
 import { createDesktopLyrics } from './desktop-lyrics.mjs';
 import { createDesktopPlayerActions, fadeFrame, playbackOrders } from './desktop-player-actions.mjs';
@@ -23,11 +24,12 @@ const methods = {
   health:'GET', state:'GET', connect:'POST', control:'POST', audio:'GET', artwork:'GET', 'opening-voice':'POST',
   crossfade:'GET', 'crossfade-set':'POST',
   lyrics:'GET', captions:'GET', 'captions-import':'POST',
+  'captions-search':'GET', 'captions-preview':'GET', 'captions-select':'POST', 'captions-reset':'POST',
   'desktop-lyrics':'GET', 'desktop-lyrics-set':'POST', 'desktop-lyrics-watch':'GET',
   library:'GET', 'library-file':'GET', 'library-album':'GET',
   'library-current':'GET', 'library-art':'GET', 'library-prepare':'GET', 'library-enqueue':'POST', 'library-tag-encoding':'POST', 'library-list-edit':'POST',
   'library-queue':'GET', 'library-queue-remove':'POST', 'library-playing-list':'GET',
-  'library-zone':'POST', 'library-zone-add':'POST', 'library-import':'POST', 'library-play':'POST',
+  'library-zone':'POST', 'library-zone-add':'POST', 'library-zone-remove':'POST', 'library-import':'POST', 'library-play':'POST',
 };
 const executable = process.env.STRATA_PLAYER_EXE || fileURLToPath(new URL('../../foobar2000/foobar2000.exe', import.meta.url));
 const crossfade = createCrossfade(executable);
@@ -93,7 +95,7 @@ function trackOf(p,playback) {
     bundled:false, title: stream?.title || displayNativeTag(title,path,encoding),
     artist: stream?.artist || displayNativeTag(artist,path,encoding),
     album: stream?.album || displayNativeTag(album,path,encoding), albumArtist:displayNativeTag(albumArtist,path,encoding),
-    online:source ? {provider:source.provider,id:source.id} : undefined, local:localAudio,
+    online:isMusicProvider(source?.provider) ? {provider:source.provider,id:source.id} : undefined, local:localAudio,
     channelCount:channelCount(channels),
     format: [providerName(source?.provider),codec, +sampleRate > 0 ? (+sampleRate / 1000) + ' kHz' : '', channels].filter(Boolean).join(' / '),
     analysable: Boolean(stream || localAudio) && !Number(subsong) && duration > 0 && duration <= 1800,
@@ -144,16 +146,39 @@ async function sendMedia(req, res, p, id, artwork, runtime, buffered = false) {
 
 async function lyricsRequest(req, res, url, action, runtime, desktop) {
   const importing = action === 'captions-import';
-  if (req.method !== (importing ? 'POST' : 'GET')) return res.writeHead(405).end();
+  const reading = action==='lyrics' || action==='captions';
   const encoding=url.searchParams.get('encoding') || 'auto';
   if (!lyricEncodings.includes(encoding)) return res.writeHead(400).end();
-  const p = await player(importing ? columns : [...columns, ...lyricTags]);
+  const p = await player(reading ? [...columns,...lyricTags] : columns);
   const track = trackOf(p);
   if (!track || track.id !== url.searchParams.get('id')) return res.writeHead(404).end();
   if (importing) {
     await importCaptions(req, res, track.id, encoding);
     if (res.statusCode === 204) desktop.lyricsChanged();
     return;
+  }
+  if (!reading) {
+    if(action==='captions-reset') {
+      await clearCaptionChoice(track.id);
+    } else {
+      const provider=url.searchParams.get('provider');
+      if(provider!=='lrclib' && !isMusicProvider(provider))return res.writeHead(400).end();
+      if(action==='captions-search') {
+        const query=url.searchParams.get('q')?.trim();
+        if(!query || query.length>256)return res.writeHead(400).end();
+        const rows=await searchCaptions(runtime,provider,query);
+        return res.writeHead(200,{'content-type':'application/json; charset=utf-8'}).end(JSON.stringify(rows));
+      }
+      const candidate=url.searchParams.get('candidate');
+      if(!validCaptionCandidate(provider,candidate))return res.writeHead(400).end();
+      const doc=await previewCaptions(runtime,provider,candidate);
+      if(action==='captions-preview')return res.writeHead(200,{'content-type':'application/json; charset=utf-8'}).end(JSON.stringify(doc));
+      if(doc.kind==='missing')return res.writeHead(422).end();
+      if(trackOf(await player())?.id!==track.id)return res.writeHead(409).end();
+      await saveCaptionChoice(track.id,doc);
+    }
+    desktop.lyricsChanged();
+    return res.writeHead(204).end();
   }
   const mode = url.searchParams.get('source') || 'auto';
   if (!['auto','local','lrclib','netease'].includes(mode)) return res.writeHead(400).end();
@@ -250,7 +275,7 @@ async function handle(req, res, next, runtime, sources, desktop) {
     if (action==='library' || action.startsWith('library-'))
       return await libraryRequest(action, req, res, url, executable, undefined, runtime);
     if (req.method === 'GET' && action === 'state') p = await player();
-    else if (['lyrics','captions','captions-import'].includes(action)) return await lyricsRequest(req, res, url, action, runtime, desktop);
+    else if (action==='lyrics' || action==='captions' || action.startsWith('captions-')) return await lyricsRequest(req, res, url, action, runtime, desktop);
     else if (req.method === 'GET' && ['audio', 'artwork'].includes(action))
       return await sendMedia(req, res, await player(), url.searchParams.get('id'), action === 'artwork', runtime, url.searchParams.get('buffered')==='1');
     else if (req.method === 'POST' && action === 'connect') p = await connect();

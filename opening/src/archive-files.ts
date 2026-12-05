@@ -4,7 +4,7 @@ import {onlineSearchUrl} from './overview-nav';
 import { bridgeFetch } from './foobar';
 import { locator, type LibrarySong } from './catalog';
 import { action, boxCode, elapsed, node, type AlbumFile } from './archive-info';
-import {printValue,recordHeader} from './record-sheet';
+import {recordHeader} from './record-sheet';
 import {canBrowseComments,openSongComments} from './song-comments';
 
 type SongTags=Pick<LibrarySong,'id'|'title'|'artist'|'album'|'albumArtist'> & {tagEncoding:string};
@@ -22,27 +22,28 @@ export function mountArchiveFiles(hooks:Hooks) {
   const dialog=node('dialog','','archive-document record-sheet'), plane=node('div','','record-plane');
   const {header,setTitle}=recordHeader('archive-document-kind',()=>dialog.close());
   const body=node('div','','file-body');dialog.setAttribute('aria-labelledby','archive-document-title');
+  dialog.setAttribute('closedby','any');
   plane.append(header,body);dialog.append(plane);document.body.append(dialog);
   let controller:AbortController|undefined;
   const tagWrites=new Map<string,Promise<SongTags>>();
   dialog.addEventListener('close',()=>controller?.abort());
-  function begin(kind:string,english:string,title:string,artist:string,readout:string,unit:string,art?:string,bundled?:boolean) {
+  function begin(kind:string,title:string,artist:string,readout:string,unit:string,art?:string,bundled?:boolean) {
     controller?.abort();const {signal}=controller=new AbortController();
-    setTitle(kind,english);body.replaceChildren();
+    setTitle(kind);body.replaceChildren();
     const heading=node('div','','file-heading'),text=node('div'),cover=node('div','','file-cover');
-    const h=node('h3'),credit=node('p',artist);printValue(h,title);h.id='archive-document-title';text.append(h,credit);
+    const h=node('h3'),credit=node('p',artist);h.textContent=title;h.id='archive-document-title';text.append(h,credit);
     const measure=node('div','','record-measure'),value=node('b');
-    printValue(value,readout);measure.append(node('small',unit),value);
+    value.textContent=readout;measure.append(node('small',unit),value);
     heading.append(cover,text,measure);body.append(heading);
     if (!dialog.open) dialog.showModal();
-    dialog.scrollTop=0;
+    body.scrollTop=0;
     void loadAlbumArt(art,bundled,signal).then(img=>{if(img && !signal.aborted)cover.replaceChildren(img);else if(!signal.aborted)cover.hidden=true;});
-    return {signal,updateHeading(name:string,artistName:string){printValue(h,name);credit.textContent=artistName;}};
+    return {signal,updateHeading(name:string,artistName:string){h.textContent=name;credit.textContent=artistName;}};
   }
   function closeAnd(run:()=>void) {dialog.close();run();}
   function track(song:LibrarySong) {
     const at=song.list?locator(song):'';
-    const {signal,updateHeading}=begin('曲目卡','TRACK FILE',song.title,song.artist,elapsed(song.duration),'时长',at?'library-art?'+at:undefined,song.bundled);
+    const {signal,updateHeading}=begin('曲目卡',song.title,song.artist,elapsed(song.duration),'时长',at?'library-art?'+at:undefined,song.bundled);
     const data=node('div'), controls=node('div','','file-actions'), message=node('p','','file-notice');
     message.setAttribute('role','status');
     const markKey='strata.track.mark.'+song.id;let stars=0,liked=false;
@@ -115,12 +116,12 @@ export function mountArchiveFiles(hooks:Hooks) {
       function row(label:string, main:string, sub:string, caption:string, reading:string) {
         if(!main && !sub && !reading)return;
         const line=node('div','','register-row'),title=node('strong'),copy=node('div','','register-copy');
-        printValue(title,main);copy.append(title);
+        title.textContent=main;copy.append(title);
         if(sub)copy.append(node('small',sub));
         line.append(node('span',label,'register-tag'),copy);
         if(reading) {
           const measure=node('div','','record-measure'),value=node('b');
-          printValue(value,reading);measure.append(node('small',caption),value);line.append(measure);
+          value.textContent=reading;measure.append(node('small',caption),value);line.append(measure);
         }
         register.append(line);
       }
@@ -148,7 +149,7 @@ export function mountArchiveFiles(hooks:Hooks) {
   }
   function release(album:AlbumFile) {
     const indexed=album.count??album.tracks.length;
-    const {signal}=begin('专辑音乐盒','ALBUM FILE',album.title,album.artist,String(indexed),'本库收录 / 首',album.art,album.bundled);
+    const {signal}=begin('专辑音乐盒',album.title,album.artist,indexed+' 首','本库收录',album.art,album.bundled);
     const info=node('div'), intro=node('section','','file-intro'), text=node('p'), attribution=node('div','','file-credit');
     const editBox=node('div','','album-note-editor'), memo=node('textarea'), control=node('div','','file-actions');
     const noteKey='strata.album.intro.'+album.key;
@@ -166,7 +167,12 @@ export function mountArchiveFiles(hooks:Hooks) {
     const summary=[album.artist?album.artist+'的专辑《'+album.title+'》':'《'+album.title+'》','当前音乐库收录 '+indexed+' 首','合计 '+elapsed(album.seconds || 0)].join('，')+'。';
     text.textContent=summary;
     const list=node('section','','file-next');list.append(node('h3','盒内曲目'));
-    for(const song of album.tracks) list.append(action([song.trackNo?String(song.trackNo).padStart(2,'0'):'',song.title,elapsed(song.duration)].filter(Boolean).join('   '),()=>track(song)));
+    for(const song of album.tracks) {
+      const row=action('',()=>track(song));
+      const trackTitle=[song.trackNo?String(song.trackNo).padStart(2,'0'):'',song.title].filter(Boolean).join(' · ');
+      row.append(node('span',trackTitle),node('span',elapsed(song.duration),'track-time'));
+      list.append(row);
+    }
     function paint(d:Release) {
       info.replaceChildren(facts([['档案号',boxCode(album.key)],['发行日期',d.date || album.date],['唱片厂牌',d.label],['流派',album.genre],['音频格式',album.codec],['收录时长',elapsed(album.seconds || 0)],['发行曲数',d.count?d.count+' 首':'']]));
       published=d;
@@ -177,9 +183,9 @@ export function mountArchiveFiles(hooks:Hooks) {
     }
     body.append(info,intro,list);paint({});
     const representative=album.tracks.find(s=>s.list);
-    if(!representative)return;
+    if(!representative && !album.bundled)return;
     if(!own)attribution.textContent='正在读取发行资料…';
-    const endpoint='library-album?'+locator(representative);
+    const endpoint=representative?'library-album?'+locator(representative):'library-included-album';
     void bridgeFetch(endpoint,{signal}).then(r=>r.json()).then(d=>{if(!signal.aborted)paint(d);}).catch(()=>{
       if(!signal.aborted && !own){attribution.replaceChildren(document.createTextNode('发行资料暂不可用。 '),action('重试',()=>release(album)));}
     });

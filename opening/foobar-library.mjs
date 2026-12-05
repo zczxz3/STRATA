@@ -5,13 +5,14 @@ import { onlineRecord, onlineCover } from './online-runtime.mjs';
 import { albumProfile } from './album-profile.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { link, mkdir, unlink } from 'node:fs/promises';
+import { access,link, mkdir, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { beefwebApi as api } from './bridge-paths.mjs';
-import { providerName } from './music-providers.mjs';
+import { isMusicProvider,providerName } from './music-providers.mjs';
+import {sameCatalogRecording} from './catalog-playback.mjs';
 import { decodeLegacy } from './legacy-encoding.mjs';
 import { tagEncodings, tagEncodingFor, setTagEncoding } from './tag-encoding-store.mjs';
 const catalogColumns = '%path%,%subsong%,%title%,[%artist%],%length_seconds_fp%,[%album%],[%album artist%],[%discnumber%],[%tracknumber%],[%date%],[%genre%],[%codec%]';
@@ -22,7 +23,9 @@ const albumListPrefix = 'STRATA · Album · ';
 const previewList = 'STRATA · Share Preview';
 const onlineList = '在线收听';
 const staged = list => /^STRATA · Temp · [a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/.test(list.title);
-const managed = list => list.title===previewList || staged(list) || list.title.startsWith(albumListPrefix) && /\[[0-9a-f]{16}\]$/.test(list.title);
+const unfiledPrefix = 'STRATA · Unfiled · ';
+const unfiled = list => list.title.startsWith(unfiledPrefix) && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/.test(list.title.slice(unfiledPrefix.length));
+const managed = list => list.title===previewList || staged(list) || unfiled(list) || list.title.startsWith(albumListPrefix) && /\[[0-9a-f]{16}\]$/.test(list.title);
 export const songId = (path, subsong) => createHash('sha256').update(JSON.stringify([path, subsong])).digest('hex');
 
 const c1=Uint8Array.from({length:32},(_,i)=>0x80+i);
@@ -149,8 +152,8 @@ async function catalog() {
         const stream=onlineRecord(path);
         if (stream) {
           const {provider,id:trackId,title,artist,album,duration,albumId,audioId}=stream;
-          Object.assign(song,{title,artist,album,duration,
-            online:{provider,id:trackId,title,artist,album,ms:Math.round(duration*1000),albumId,audioId}});
+          Object.assign(song,{title,artist,album,duration:duration || song.duration});
+          if(isMusicProvider(provider))song.online={provider,id:trackId,title,artist,album,ms:Math.round(duration*1000),albumId,audioId};
         }
         const oldAlbum=stream ? stream.album : album;
         const oldArtist=albumArtist?.trim() || (stream ? stream.artist : artist)?.trim() || '';
@@ -166,18 +169,19 @@ async function catalog() {
   return { songs: result, playlists: playlists.filter(list => !managed(list)).map(({ id, title }) => ({ id, title })) };
 }
 
-async function post(path, data, timeout = 5000) {
-  const reply = await beefwebFetch(api + path, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
+async function post(path, data, timeout = 5000, cancel) {
+  const deadline=AbortSignal.timeout(timeout);
+  const reply = await beefwebFetch(api + path, { method: 'POST', redirect: 'error', signal: cancel ? AbortSignal.any([cancel,deadline]) : deadline,
     headers: { 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) });
   if (!reply.ok) throw Error('Playlist operation rejected');
   return reply;
 }
 
-async function matchesSequence(list, ids) {
-  if (list.itemCount !== ids.length) return false;
+async function matchesSequence(list, ids, start=0) {
+  if (list.itemCount !== start+ids.length) return false;
   for (let offset = 0; offset < ids.length; offset += 256) {
-    const page = await items(list.id, offset, Math.min(256, ids.length - offset), identityFields);
-    if (page.totalCount !== ids.length || page.items.length !== Math.min(256, ids.length - offset) ||
+    const page = await items(list.id, start+offset, Math.min(256, ids.length - offset), identityFields);
+    if (page.totalCount !== list.itemCount || page.items.length !== Math.min(256, ids.length - offset) ||
         !page.items.every((r,i) => songId(r.columns[0],r.columns[1]) === ids[offset+i])) return false;
   }
   return true;
@@ -305,6 +309,29 @@ export async function onlineZones() {
   return (await json('playlists')).playlists.filter(list => !managed(list)).map(({id, title}) => ({id, title}));
 }
 
+export async function findCatalogRecording(row,signal){
+  let match;
+  for(const list of await onlineZones()){
+    for(let offset=0;;){
+      signal.throwIfAborted();
+      const page=await items(list.id,offset,256);
+      for(const {columns:[path,subsong,title,artist,length,album]} of page.items){
+        if(!path || Number(subsong) || path===match?.path)continue;
+        const record=onlineRecord(path);
+        if(!record && !/^[A-Z]:[\\/]/i.test(path))continue;
+        const song=record ? {...record,ms:record.duration*1000} : {title,artist,album,ms:Number(length)*1000};
+        if(!sameCatalogRecording(row,song))continue;
+        if(!record){try{await access(path);}catch{continue;}}
+        if(match)return null;
+        match={record,path};
+      }
+      offset+=page.items.length;
+      if(!page.items.length || offset>=page.totalCount)break;
+    }
+  }
+  return match;
+}
+
 export async function receivedZoneIdentity(id) {
   const lists=await onlineZones(), zone=lists.find(list=>list.id===id);
   if(!zone)return null;
@@ -321,11 +348,13 @@ export async function receivedZoneIdentity(id) {
   return {title:zone.title,songs,otherTitles:new Set(lists.filter(list=>list.id!==id).map(list=>list.title))};
 }
 
-async function confirmStream(path) {
+async function confirmStream(path, signal) {
   const start=Date.now();
   let previous;
   do {
+    if(signal?.aborted)return 409;
     const {player}=await json('player?'+new URLSearchParams({columns:'%path%'}));
+    if(signal?.aborted)return 409;
     const item=player.activeItem;
     if(player.playbackState==='playing' && item?.columns?.[0]===path) {
       if(previous!=null && item.position-previous>=0.1)return 204;
@@ -337,11 +366,13 @@ async function confirmStream(path) {
   return 504;
 }
 
-export function queueStream(url, zone, play, preview=false) {
+export function queueStream(url, zone, play, preview=false, signal) {
   return writeZone(async () => {
+    if(signal?.aborted)return 409;
     const targetName=preview?previewList:onlineList;
     const getLists=()=>preview?json('playlists').then(data=>data.playlists):onlineZones();
     const zones = await getLists();
+    if(signal?.aborted)return 409;
     let target = zone ? zones.find(list => list.id === zone) : zones.find(list => list.title === targetName);
     if (!target && zone) return 409;
     if (!target) {
@@ -360,13 +391,19 @@ export function queueStream(url, zone, play, preview=false) {
       } while (true);
     }
     let at = await indexOfUrl();
+    if(signal?.aborted)return 409;
     if (at < 0) {
       // BeefWeb waits for foobar2000 to probe a new stream and read its tags.
       await post('playlists/' + target.id + '/items/add', {items:[url], async:false, play:false}, 75000);
+      if(signal?.aborted)return 409;
       at = await indexOfUrl();
       if (at < 0) throw Error('Track unavailable');
     }
-    if (play) await post('player/play/' + target.id + '/' + at);
+    if(signal?.aborted)return 409;
+    if (play) {
+      try { await post('player/play/' + target.id + '/' + at, undefined, 5000, signal); }
+      catch(error){if(signal?.aborted)return 409;throw error;}
+    }
     if(preview) {
       const {totalCount}=await items(target.id,0,1);
       for(let end=totalCount;end>0;) {
@@ -376,7 +413,7 @@ export function queueStream(url, zone, play, preview=false) {
         end=start;
       }
     }
-    return play?confirmStream(url):204;
+    return play?confirmStream(url,signal):204;
   });
 }
 
@@ -513,6 +550,59 @@ async function addZoneTracks(res, target, ids) {
   }
   for (const [source, indexes] of bySource)
     await post('playlists/' + source + '/' + target + '/items/copy', { items: indexes.sort((a,b) => a-b) });
+  return res.writeHead(204).end();
+}
+
+async function playlistTrackIds(list) {
+  const result = [];
+  for (let offset=0; offset<list.itemCount; offset+=256) {
+    const count=Math.min(256,list.itemCount-offset);
+    const page=await items(list.id,offset,count,identityFields);
+    if (page.totalCount!==list.itemCount || page.items.length!==count) return null;
+    for (const row of page.items) result.push(songId(...row.columns));
+  }
+  return result;
+}
+
+async function removeZoneTracks(res, zone, original, selected) {
+  const {playlists}=await json('playlists');
+  const target=playlists.find(list=>list.id===zone && !managed(list));
+  if (!target || target.title!==original) return res.writeHead(409).end();
+  const sequence=await playlistTrackIds(target);
+  if (!sequence) return res.writeHead(409).end();
+  const indexes=[], firstIndex=new Map();
+  sequence.forEach((id,index)=>{
+    if (!selected.has(id)) return;
+    indexes.push(index);
+    if (!firstIndex.has(id)) firstIndex.set(id,index);
+  });
+  if (firstIndex.size!==selected.size) return res.writeHead(409).end();
+
+  // Native playlists are the catalog. Retain a handle for songs losing their last zone.
+  const orphans=new Set(selected);
+  for (const list of playlists) {
+    if (!orphans.size) break;
+    if (list.id===zone || (managed(list) && !unfiled(list))) continue;
+    const ids=await playlistTrackIds(list);
+    if (!ids) return res.writeHead(409).end();
+    for (const id of ids) orphans.delete(id);
+  }
+  if (orphans.size) {
+    let store=playlists.find(unfiled);
+    if (!store) {
+      const title=unfiledPrefix+randomUUID();
+      await post('playlists/add',{title,setCurrent:false});
+      store=(await json('playlists')).playlists.find(list=>list.title===title);
+      if (!store) throw Error('Unfiled playlist unavailable');
+    }
+    const keep=[...firstIndex.keys()].filter(id=>orphans.has(id));
+    if (!await matchesSequence(target,sequence)) return res.writeHead(409).end();
+    await post('playlists/'+zone+'/'+store.id+'/items/copy',{items:keep.map(id=>firstIndex.get(id))});
+    if (!await matchesSequence({id:store.id,itemCount:store.itemCount+keep.length},keep,store.itemCount))
+      return res.writeHead(409).end();
+  }
+  if (!await matchesSequence(target,sequence)) return res.writeHead(409).end();
+  await post('playlists/'+zone+'/items/remove',{items:indexes});
   return res.writeHead(204).end();
 }
 
@@ -747,12 +837,14 @@ export async function libraryRequest(action, req, res, url, exe, _legacyTrack, r
   }
   if (req.method === 'POST' && action === 'library-zone')
     return writeZone(() => createZone(res, url.searchParams.get('name')?.trim()));
-  if (req.method === 'POST' && action === 'library-zone-add') {
+  if (req.method === 'POST' && (action === 'library-zone-add' || action === 'library-zone-remove')) {
     const zone = url.searchParams.get('zone');
     if (!/^p\d+$/.test(zone)) return res.writeHead(400).end();
     const ids = await readSongIds(req, res);
     if (res.writableEnded) return;
     if (!ids) return res.writeHead(400).end();
+    if (action==='library-zone-remove')
+      return writeZone(()=>removeZoneTracks(res,zone,url.searchParams.get('original'),new Set(ids)));
     return writeZone(() => addZoneTracks(res, zone, new Set(ids)));
   }
   if (req.method === 'GET' && action === 'library') {

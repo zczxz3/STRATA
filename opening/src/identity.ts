@@ -42,9 +42,9 @@ function readIdentity(raw: string | null): Identity | null {
 export function identityProfile(reduced: MediaQueryList) {
   const slot = document.querySelector<HTMLTemplateElement>('#identity-template')!;
   const root = slot.content.querySelector<HTMLElement>('#identity-profile')!;
-  const byId = (id: string) => root.querySelector<HTMLElement>('#' + id)!;
-  const actions = byId('identity-actions');
+  const byId = (id: string) => document.getElementById(id)!;
   slot.before(root);
+  const actions = byId('identity-actions');
   const form = byId('identity-form') as HTMLFormElement;
   const title = byId('identity-title'), notice = byId('identity-notice');
   const portrait = byId('identity-scan') as HTMLCanvasElement;
@@ -92,12 +92,7 @@ export function identityProfile(reduced: MediaQueryList) {
     const wrap = document.createElement('div');
     wrap.className = 'identity-field field-' + field.key;
     const label = document.createElement('label');
-    const english = document.createElement('span');
-    english.lang = 'en';
-    english.textContent = field.label;
-    const translation = document.createElement('small');
-    translation.textContent = field.hint;
-    label.append(english, ' ', translation);
+    label.textContent=field.hint;
     const input = document.createElement('input');
     input.name = field.key;
     input.id = 'identity-' + field.key;
@@ -145,8 +140,6 @@ export function identityProfile(reduced: MediaQueryList) {
     byId('identity-cancel').hidden = !edit || saved === null;
     editButton.hidden = edit;
     byId('identity-share').hidden=byId('identity-receive').hidden=edit;
-    byId('identity-terminal').hidden = edit;
-    document.getElementById('play')!.hidden = edit;
     notice.textContent = saved?.damaged ? '档案格式无法读取。' : message || (edit ? '各项均可留空' : '');
   }
   function reveal(length: 'sequence' | 'short') {
@@ -325,3 +318,5 @@ export function identityProfile(reduced: MediaQueryList) {
     },
   };
 }
+
+

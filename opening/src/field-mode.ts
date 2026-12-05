@@ -5,8 +5,8 @@ const preference = 'strata.field-mode.v1';
 export const fieldChanges = new EventTarget();
 
 function readMode(): FieldMode {
-  try { return localStorage.getItem(preference) === 'light' ? 'light' : 'dark'; }
-  catch { return 'dark'; }
+  try { return localStorage.getItem(preference) === 'dark' ? 'dark' : 'light'; }
+  catch { return 'light'; }
 }
 
 let mode = readMode();

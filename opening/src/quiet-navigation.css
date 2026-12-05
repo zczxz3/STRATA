@@ -1,0 +1,111 @@
+/* The five music views share one quiet header. */
+html.has-page-navigation:not([data-screen=shelf]) {--page-nav-height:54px}
+html.has-page-navigation:not([data-screen=shelf]) body {padding-bottom:0}
+html.has-page-navigation:not([data-screen=shelf]) .page-nav-bar:not([hidden]) {
+  position:sticky;inset:0 0 auto;display:flex;justify-content:space-between;height:var(--page-nav-height);
+  padding:0 clamp(16px,3.2vw,60px);border:0;background:transparent;color:var(--field-ink)
+}
+.primary-pages {
+  display:flex;align-items:center;justify-content:center;gap:2px;flex:none;padding:2px;
+}
+.primary-pages a {
+  display:grid;place-items:center;min-height:36px;padding:0 clamp(8px,1.25vw,20px);
+  border-radius:20px;text-decoration:none;white-space:nowrap;
+  color:var(--field-muted);font:500 14px/1.2 -apple-system,"Segoe UI","Microsoft YaHei UI",sans-serif;
+}
+.primary-pages a:hover {color:var(--field-ink)}
+.primary-pages a[aria-current=page] {
+  color:var(--field-ink);font-weight:600;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px;
+}
+.primary-pages a:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+.page-nav-bar .page-settings-open,#song-library .library-heading .shelf-settings-open {margin-left:0}
+@media(min-width:761px) {
+  html.has-page-navigation:not([data-screen=shelf]) .page-nav-bar:not([hidden]),
+  #song-library .library-heading:has(.primary-pages) {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .primary-pages {grid-column:2;grid-row:1}
+  :is(.page-nav-bar,.library-heading)>.shelf-settings-open {grid-column:3;grid-row:1;justify-self:end}
+  .library-heading>.received-origins:not([hidden]) {grid-column:1/-1}
+}
+@media(max-width:760px) {
+  html.has-page-navigation:not([data-screen=shelf]) .page-nav-bar:not([hidden]),
+  #song-library .library-heading:has(.primary-pages) {display:flex;gap:6px;justify-content:space-between;padding-inline:clamp(6px,2vw,14px)}
+  .primary-pages {flex:1;min-width:0;gap:0}
+  .primary-pages a {flex:1;min-height:40px;padding:0 3px}
+  .library-heading>.received-origins:not([hidden]) {order:3;width:100%}
+}
+.page-nav-bar .page-settings-open {color:var(--field-ink)}
+.quiet-page-title {position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(.zones-page,.sources-page,.music-deck,#identity-profile) [data-settings-page] {display:none!important}
+#page-settings [data-context-section] {align-content:start}
+#page-settings [data-context-section] :is(a,button) {appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;border:1px solid var(--glass-stroke);border-radius:10px;padding:6px 12px;background:var(--glass-control);color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+#page-settings [data-context-section] :is(a,button):hover {background:color-mix(in srgb,var(--glass-text) 11%,transparent)}
+#page-settings [data-context-section] :is(button,select):disabled {opacity:.5;cursor:default}
+#page-settings [data-context-section] :is(small[lang=en],.source-line small,.track-metadata-actions svg,.desktop-order svg,#mute svg,#back-ten .action-label,#forward-ten .action-label) {display:none}
+#page-settings [data-context-section] .zone-actions,#page-settings .source-discovery,#page-settings .track-metadata-actions {
+  position:static;display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-flow:row wrap;max-width:none
+}
+#page-settings [data-context-section] .map-controls {display:flex;align-items:center;gap:5px;flex-wrap:wrap;height:auto;border:0;background:none}
+#page-settings .map-controls output {min-width:36px;color:inherit}
+#page-settings [data-context-section] .map-controls button {margin:0}
+#page-settings .source-record {border:0;margin:0}
+#page-settings .source-record :is(dl,.source-line) {padding:5px 0;gap:8px}
+#page-settings .source-record h2 {font:600 16px/1.2 Barlow,sans-serif;margin:0}
+#page-settings .source-record .source-connect {margin-top:8px}
+#page-settings .desktop-order {position:static;display:grid;gap:4px;color:inherit}
+#page-settings .desktop-order select {position:static;inset:auto;opacity:1;appearance:auto}
+#page-settings #desktop-crossfade {display:block}
+#page-settings #desktop-crossfade label {display:inline-flex;align-items:center;gap:6px;color:inherit}
+#page-settings .page-tabs {align-self:stretch}
+html:is([data-page=zones],[data-page=sources]) body {background:var(--field-floor)}
+html[data-field=dark][data-page=zones] body {background:radial-gradient(ellipse at 75% 19%,#33434e,transparent 72%),radial-gradient(ellipse at 10% 103%,#49432d,transparent 65%),#171d1f}
+html:is([data-page=zones],[data-page=sources]) .terminal-home,
+html[data-page=zones] .terminal-home .zones-page {background:transparent}
+html[data-page=zones] .zones-page::before,html[data-page=zones] .zones-page::after {display:none}
+html[data-page=zones] .map-foot p {max-width:none;font-size:12px;color:var(--field-muted)}
+html[data-page=zones] .zone-caption {border:0;text-shadow:none}
+html[data-page=zones] .zone-cluster small {font-size:13px}
+@media(hover:hover) and (pointer:fine) {
+  .zone-marker:not(:hover,:focus-within) .zone-rename {opacity:0}
+}
+html[data-page=sources] .sources-page {display:block;padding:clamp(20px,6vh,72px) max(16px,calc((100% - 880px)/2));background:var(--field-floor)}
+html[data-page=sources] .sources-heading h1 {font:550 clamp(26px,4vw,44px)/1.15 Barlow,"Microsoft YaHei",sans-serif}
+html[data-page=sources] .online-panel {margin-top:clamp(18px,3vh,34px);border:0;padding:0}
+.sources-page .online-panel .online-switch {display:flex;flex-wrap:wrap;gap:3px;width:fit-content;padding:3px;border:0;border-radius:14px;background:var(--field-raised)}
+.sources-page .online-panel .online-switch button {border:0;border-radius:11px;padding:7px 15px;min-height:36px;color:var(--field-muted)}
+.sources-page .online-panel .online-switch button[aria-pressed=true] {background:var(--field-panel);color:var(--field-ink)}
+.sources-page .online-panel :is(.online-search input,.online-search select,.online-account button,.online-search button,.online-tools select,.online-song button) {border-radius:9px}
+.sources-page .online-search input {min-height:44px}
+.sources-page .online-search-kinds button {border-radius:0}
+.sources-page .online-account {justify-content:flex-start;gap:10px;color:var(--field-muted)}
+.sources-page .online-panel .online-account button {min-height:34px;padding:4px 10px}
+.sources-page .online-results .online-song {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:8px}
+.song-actions {display:grid;gap:5px;justify-items:end}
+.song-actions summary,.caption-options summary,.sheet-options summary,.spectrum-disclosure summary {width:fit-content;font-size:13px;color:var(--field-muted);cursor:pointer;padding:8px 3px}
+.song-actions[open] button {display:block;margin:5px 0 0 auto}
+.sources-page .online-song>button {min-width:46px}
+.music-deck .seek-keys #toggle {border-radius:50%}
+.music-deck .main-keys:empty,.music-deck .console .main-keys {display:none}
+.music-deck .seek-keys {gap:7px}
+.music-deck .seek-keys .action-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.music-deck .seek-keys svg {width:20px;height:20px}
+.music-deck .console .seek-keys #toggle svg {width:23px;height:23px}
+.music-deck .spectrum-disclosure summary {font-weight:500}
+.music-deck .spectrum-disclosure .spectrum-title {display:none}
+.music-deck .deck-foot:has(#retry-desktop[hidden]):has(#source-format[hidden]) {display:none}
+.caption-options>div {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:6px}
+#caption-sheet .caption-tools {align-items:baseline;flex-wrap:wrap}
+#caption-sheet .caption-options summary {margin-left:auto}
+#shelf-player .sheet-options {margin-top:5px}
+html.has-page-navigation .bar-play {border-radius:50%}
+.playback-dock.dock-idle .now-bar {display:flex;gap:12px}
+.playback-dock.dock-idle .now-bar :is(.bar-timeline,.bar-artist,.bar-cover,.bar-lyric) {display:none}
+#identity-profile :is(.registration-ticks,.identity-guides) {opacity:.25}
+#opening[data-state=profile] :is(#labels .brand,#labels .unit,.action-label small[lang=en]) {display:none}
+#opening:not([data-state=profile]) :is(.scene-controls,.cue-controls,.voice-caption-group) .action-label small[lang=en] {display:none}
+@media(max-width:600px) {
+  #page-settings {max-width:calc(100vw - 24px)}
+  html.has-page-navigation:not([data-screen=shelf]) {--page-nav-height:52px}
+  .sources-page .online-panel .online-switch button {padding-inline:12px}
+  html[data-page=zones] .map-foot {bottom:12px}
+}
+

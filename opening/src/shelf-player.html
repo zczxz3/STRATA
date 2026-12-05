@@ -4,7 +4,7 @@
   <button type="button" data-sheet-close autofocus>收起播放器 <span aria-hidden="true">×</span></button>
 </header>
 <div class="shelf-player-record">
-  <div data-sheet-art hidden></div>
+  <div class="sheet-disc" aria-hidden="true"><div data-sheet-art hidden></div></div>
   <div><h2 id="shelf-player-title">播放待机</h2><p data-sheet-artist></p></div>
 </div>
 <div class="shelf-player-transport">
@@ -18,10 +18,12 @@
     <label>音量 <input data-sheet-volume type="range" min="0" max="100" value="0" disabled></label>
     <button type="button" data-sheet-mute aria-pressed="false" disabled>静音</button>
   </div>
+  <details class="sheet-options"><summary>播放选项</summary>
   <div class="shelf-player-settings">
     <label class="shelf-player-order">播放模式 <select data-sheet-order disabled></select></label>
     <label class="shelf-crossfade"><input type="checkbox" data-crossfade data-sheet-crossfade disabled><span>自动过渡 <small data-fade-duration></small></span></label>
   </div>
+  </details>
   <p class="crossfade-notice" data-fade-notice role="status" hidden><span data-fade-message></span> <button type="button">重新读取</button></p>
 </div>
 <div class="shelf-player-tabs" role="tablist" aria-label="播放详情">
@@ -30,3 +32,5 @@
 </div>
 <section id="sheet-lyrics" role="tabpanel" aria-labelledby="sheet-lyrics-tab" data-sheet-lyrics></section>
 <section id="sheet-queue" role="tabpanel" aria-labelledby="sheet-queue-tab" data-sheet-queue hidden></section>
+
+

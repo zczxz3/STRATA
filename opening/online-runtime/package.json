@@ -6,7 +6,10 @@
   "dependencies": {
     "@neteasecloudmusicapienhanced/api": "4.41.1",
     "@yakult-green-tea/qq-music-api": "3.3.5",
+    "json5": "2.2.3",
     "kugoumusicapi": "https://codeload.github.com/MakcRe/KuGouMusicApi/tar.gz/443d4a416dd344ccf7b022b9fb932e324afc77b4",
+    "linkedom": "0.18.12",
+    "playwright-core": "1.62.1",
     "qrcode": "1.5.4"
   }
 }

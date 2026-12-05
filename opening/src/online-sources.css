@@ -14,7 +14,15 @@
 .online-panel :is(button,select,input):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 .online-panel button:enabled:hover {color:var(--accent);border-color:var(--accent)}
 .online-panel button:disabled {opacity:.55}
-.online-switch {display:flex;border-bottom:1px solid var(--rule);gap:22px}
+.online-switch {display:flex;flex-wrap:wrap;border-bottom:1px solid var(--rule);gap:4px 22px}
+.online-panel [hidden] {display:none!important}
+.online-results .catalog-song {grid-template-columns:minmax(0,1fr) auto}
+.online-results .catalog-song:has(.song-actions) {grid-template-columns:minmax(0,1fr) auto auto}
+.online-results section:empty {display:none}
+.online-results section h3 {margin:1.25em 0 .35em;font-size:1em}
+.catalog-sites {margin:1em 0}
+.catalog-sites summary {cursor:pointer}
+.catalog-sites p {margin:.45em 0}
 .online-switch button {border:0;border-bottom:3px solid transparent;padding:6px 0 10px;background:transparent}
 .online-switch button[aria-pressed=true] {color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
 .online-account,.online-tools,.online-qr .qr-heading,.online-tools label,.qr-channel {display:flex;align-items:center;justify-content:space-between;gap:12px}

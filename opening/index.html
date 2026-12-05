@@ -60,9 +60,7 @@
           <div class="brand"><b>STRATA</b> LOCAL / A7</div>
           <div class="unit">LOCAL TERMINAL<br />ID　/　S-074-A</div>
         </div>
-        <div class="scene-controls">
-          <button id="play" type="button"><span class="action-label"><span>刷新系统</span><small lang="en">Refresh system</small></span></button>
-        </div>
+        <div class="scene-controls"></div>
         <div class="cue-controls">
           <span id="media-status" role="status"></span>
           <button id="sound" type="button" hidden><span class="action-label"><span>开启声音</span><small lang="en">Enable sound</small></span></button>
@@ -97,20 +95,17 @@
               <div class="identity-heading-line">
                 <div><h1 id="identity-title" lang="en" tabindex="-1"></h1><span class="registration-ticks" aria-hidden="true"></span></div>
                 <div id="identity-actions" hidden>
-                  <button type="button" id="identity-skip"><span lang="en">SKIP</span> <small>跳过</small></button>
-                  <button type="button" id="identity-cancel"><span lang="en">CANCEL</span> <small>取消</small></button>
-                  <button type="submit" id="identity-save"><span lang="en">SAVE</span> <small>保存</small></button>
+                  <button type="button" id="identity-skip">跳过</button>
+                  <button type="button" id="identity-cancel">取消</button>
+                  <button type="submit" id="identity-save">保存</button>
                   <button type="button" id="identity-edit"><span class="action-label"><span>编辑资料</span><small lang="en">Edit profile</small></span></button>
-                  <button type="button" id="identity-share"><span class="action-label"><span>分享音乐</span><small lang="en">Share</small></span></button>
-                  <button type="button" id="identity-receive"><span class="action-label"><span>接收档案</span><small lang="en">Open file</small></span></button>
+                  <button type="button" id="identity-share" data-settings-page="profile" data-settings-group="音乐档案" data-settings-done><span class="action-label"><span>分享音乐</span><small lang="en">Share</small></span></button>
+                  <button type="button" id="identity-receive" data-settings-page="profile" data-settings-group="音乐档案" data-settings-done><span class="action-label"><span>接收档案</span><small lang="en">Open file</small></span></button>
                 </div>
               </div>
               <span id="identity-notice" role="status"></span>
             </div>
-            <div class="identity-record-line">
-              <div id="identity-primary" class="identity-row"></div>
-              <a id="identity-terminal" href="./overview.html" hidden><span class="action-label"><span>进入终端</span><small lang="en">Enter terminal</small></span><span aria-hidden="true">↗</span></a>
-            </div>
+            <div id="identity-primary" class="identity-row"></div>
             <div id="identity-details" class="identity-row"></div>
           </form>
           <div id="edit-grain" aria-hidden="true"></div>
@@ -178,3 +173,4 @@
     <audio id="developer-cue" preload="none" src="./instrument/developer-cue.wav"></audio>
   </body>
 </html>
+

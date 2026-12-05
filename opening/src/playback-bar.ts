@@ -6,18 +6,45 @@ import {clock,type DesktopState} from './foobar';
 import {loadAlbumArt} from './album-art';
 import './listening.css';
 
-export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:number)=>void,playerPanel?:HTMLElement) {
+export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:number)=>void,lyricSettings:HTMLElement,playerPanel?:HTMLElement) {
   host.classList.add('playback-dock');
   host.innerHTML=template;
   const find=<T extends HTMLElement=HTMLElement>(selector:string)=>host.querySelector<T>(selector)!;
-  const panel=find('#bar-captions'),drawer=find('.lyric-drawer'),lyricsButton=find<HTMLButtonElement>('.bar-captions');
+  const panel=find('#bar-captions'),drawer=find('.lyric-drawer');
+  const lyricsButton=document.createElement('button');
+  lyricsButton.type='button';
+  lyricsButton.className='paper-action bar-captions';
+  lyricsButton.textContent='随播歌词面板';
+  lyricSettings.append(lyricsButton);
+  const settingsDialog=lyricSettings.closest('dialog')!;
   const play=find<HTMLButtonElement>('.bar-play'),seek=find<HTMLInputElement>('.bar-seek');
   const title=find('.bar-title'),artist=find('.bar-artist'),cover=find('.bar-cover'),elapsed=find('.bar-time'),length=find('.bar-duration');
-  const lyrics=new LyricPlayback(find('.bar-lyric'));
+  const cue=document.getElementById('gallery-lyrics');
+  const [previousVerse,currentVerse,translation,nextVerse]=cue?.children || [];
+  const cueStatus={idle:'',loading:'正在读取歌词…',instrumental:'纯音乐',plain:'文本歌词 · 无时间轴',missing:'暂无同步歌词',error:'暂时无法读取歌词',synced:''};
+  const lyrics=new LyricPlayback(find('.bar-lyric'),cue ? (kind,before,current,after)=>{
+    const verse=current || after;
+    cue.dataset.phase=current ? 'current' : after ? 'upcoming' : 'status';
+    previousVerse.textContent=before?.text || '';
+    currentVerse.textContent=verse?.text || cueStatus[kind];
+    translation.textContent=verse?.translation || '';
+    nextVerse.textContent=current ? after?.text || '' : '';
+  } : undefined);
+  function tintGallery(image?:HTMLImageElement) {
+    if(!cue)return;
+    const style=document.documentElement.style;
+    if(!image){style.removeProperty('--playing-cover-color');return;}
+    const sample=document.createElement('canvas');sample.width=sample.height=1;
+    const ctx=sample.getContext('2d');
+    if(!ctx)return;
+    ctx.drawImage(image,0,0,1,1);
+    const [r,g,b]=ctx.getImageData(0,0,1,1).data;
+    style.setProperty('--playing-cover-color','rgb('+r+' '+g+' '+b+')');
+  }
   (playerPanel || panel).innerHTML=captions;
   const sheet=document.getElementById('caption-sheet')!;
-  const captionsView=mountCaptionSheet(lyrics,seekTo);
   let state:DesktopState|undefined, artwork:AbortController|undefined,trackId='',dragging=false;
+  const captionsView=mountCaptionSheet(lyrics,seekTo,()=>state?.track);
 
   const drawerKey='strata.listening.lyricsOpen';
   let wantsDrawer=false;
@@ -33,7 +60,10 @@ export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:n
   function display(open:boolean,moveFocus=false) {
     drawer.hidden=!open || Boolean(inlineLyrics);
     placeLyrics();
-    if(moveFocus)(open?find<HTMLButtonElement>('.lyric-close'):lyricsButton).focus({preventScroll:true});
+    if(moveFocus) {
+      const focusTarget=open ? find('.lyric-close') : document.querySelector<HTMLElement>('[aria-controls="'+settingsDialog.id+'"]');
+      focusTarget?.focus({preventScroll:true});
+    }
   }
   function showLyricsIn(container:HTMLElement|null) {
     if(inlineLyrics===container)return;
@@ -46,8 +76,9 @@ export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:n
     display(open,true);
   }
   lyricsButton.onclick=()=>{
+    settingsDialog.close();
     if(inlineLyrics) {
-      sheet.querySelector<HTMLSelectElement>('#caption-source')?.focus();
+      sheet.querySelector<HTMLElement>('.caption-options summary')?.focus();
       return;
     }
     choose(Boolean(drawer.hidden));
@@ -74,6 +105,7 @@ export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:n
   function update(next?:DesktopState) {
     state=next;
     const track=state?.track, playing=state?.playback==='playing';
+    host.classList.toggle('dock-idle',!track || state?.playback==='stopped');
     play.disabled=!state;play.dataset.playing=String(playing);
     play.title=playing?'暂停 / Pause':'播放 / Play';play.setAttribute('aria-label',play.title);
     seek.disabled=!track || !state?.duration;seek.max=String(state?.duration || 1);
@@ -85,9 +117,11 @@ export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:n
     }
     if(track && !host.hidden && cover.dataset.track!==trackId) {
       const {signal}=artwork=new AbortController();cover.dataset.track=trackId;
-      void loadAlbumArt('artwork?id='+encodeURIComponent(trackId),track.bundled,signal).then(img=>{if(img && !signal.aborted)cover.replaceChildren(img);});
+      void loadAlbumArt('artwork?id='+encodeURIComponent(trackId),track.bundled,signal).then(img=>{if(signal.aborted)return;
+        if(img)cover.replaceChildren(img);
+        tintGallery(img);});
     }
-    if(!track)delete cover.dataset.track;
+    if(!track){delete cover.dataset.track;tintGallery();}
     paint(state?.position || 0);
   }
   function setVisible(visible:boolean) {
@@ -99,3 +133,5 @@ export function mountPlaybackBar(host:HTMLElement,toggle:()=>void,seekTo:(time:n
   setVisible(!host.hidden);
   return {update,paint,setVisible,showLyricsIn};
 }
+
+

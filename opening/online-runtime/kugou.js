@@ -14,8 +14,9 @@ function conceptRequest(method, params) {
     }
 }
 
-module.exports = function kugouConcept({ DATA, dpapi }) {
-    const file = path.join(DATA, 'kugou-concept.session')
+module.exports = function kugouAccount({ DATA, dpapi, standard=false }) {
+    const request = standard ? require('./standard-kugou.js') : conceptRequest
+    const file = path.join(DATA, standard ? 'kugou-standard.session' : 'kugou-concept.session')
     let account = null, pending = null
     if (fs.existsSync(file)) {
         try {
@@ -28,7 +29,7 @@ module.exports = function kugouConcept({ DATA, dpapi }) {
     const commentCookie = { KUGOU_API_DEV: randomUUID().toUpperCase() }
     const library = require('./kugou-library.js')(async (method, params) => {
         const session = account ? { ...cookie, userid:account.userid, token:account.token } : cookie
-        return (await conceptRequest(method, { ...params, cookie:session })).body
+        return (await request(method, { ...params, cookie:session })).body
     })
 
     async function comments(params) {
@@ -55,7 +56,7 @@ module.exports = function kugouConcept({ DATA, dpapi }) {
     async function issue() {
         const attempt = {}
         pending = attempt
-        const { body } = await conceptRequest('login_qr_key', { cookie })
+        const { body } = await request('login_qr_key', { cookie })
         const key = body?.data?.qrcode, image = body?.data?.qrcode_img
         if (pending !== attempt || !key || !image) throw Error('KuGou QR unavailable')
         attempt.key = key
@@ -65,7 +66,7 @@ module.exports = function kugouConcept({ DATA, dpapi }) {
     async function check(query) {
         const key = query.get('id'), attempt = pending
         if (!key || key !== attempt?.key) return { state: 'expired' }
-        const { body } = await conceptRequest('login_qr_check', { key, cookie })
+        const { body } = await request('login_qr_check', { key, cookie })
         if (pending !== attempt) return { state: 'expired' }
         const data = body?.data
         switch (Number(data?.status)) {

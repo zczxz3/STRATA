@@ -49,12 +49,8 @@
   content: ''; width: 5px; height: 5px; border: .9px solid #93575d; box-sizing: border-box;
 }
 .identity-row { display: grid; align-items: start; }
-.identity-record-line {
-  position: absolute; top: 99px; width: var(--record-line-width, 100%);
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px;
-}
-#identity-primary { position: static; min-width: 0; width: 100%; max-width: 312px; gap: 12px; }
-#identity-profile[data-mode=edit] .identity-record-line { top: 82px; width: 100%; grid-template-columns: 1fr; }
+#identity-primary { top: 99px; width: 100%; gap: 12px; }
+#identity-profile[data-mode=edit] #identity-primary { top: 82px; }
 #identity-details {
   top: 188px; width: var(--detail-width, 312px); grid-template-columns: 94px 126px;
   justify-content: space-between; row-gap: 34px;
@@ -143,15 +139,6 @@
 }
 #identity-save, #identity-edit { color: #fff; background: #801e31; }
 #identity-save:hover, #identity-edit:hover { background: #671426; }
-#identity-terminal {
-  grid-row: 1; grid-column: 2; justify-self: start; display: inline-flex; align-items: center; gap: 8px;
-  align-self: start; margin-top: 6px; transform: translateY(-50%);
-  padding: 3px 3px 3px 8px; border-left: 1px solid #8b2436; color: #801e31; text-decoration: none;
-  font: 500 10.5px/1.1 Barlow, 'Microsoft YaHei', sans-serif;
-}
-#identity-terminal:hover { background: #ffffffa6; }
-#identity-terminal [aria-hidden] { font-size: 14px; }
-#identity-terminal:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 #identity-edit:focus-visible, #identity-save:focus-visible { outline: 1px solid white; outline-offset: -3px; }
 #identity-profile:has(#fingerprint-scan:not([hidden])) .identity-guides { visibility: hidden; }
 #identity-profile:has(#fingerprint-scan:not([hidden]))::after {
@@ -256,13 +243,13 @@
   #opening[data-state=profile] #cinema-frame { min-height: 590px; }
   #identity-scan { --portrait-opacity: .62; opacity: .62; }
   #opening[data-state=profile] .unit { display: none; }
-  #identity-actions button, #identity-terminal { min-height: 40px; font-size: 12px; }
+  #identity-actions button { min-height: 40px; font-size: 12px; }
   #identity-notice { font-size: 10px; }
   .identity-field { --label-size: 11px; }
   [data-mode=edit] #identity-title { font-size: 22px; }
   [data-mode=edit] #identity-actions button { min-height: 34px; align-items: center; font-size: 13px; }
   [data-mode=edit] #identity-notice { font-size: 10px; }
-  #identity-profile[data-mode=edit] .identity-record-line { top: 88px; }
+  #identity-profile[data-mode=edit] #identity-primary { top: 88px; }
   [data-mode=edit] #identity-primary { gap: 9px; }
   #identity-form input { height: 24px; }
 }

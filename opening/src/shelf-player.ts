@@ -85,6 +85,7 @@ export function mountShelfPlayer(controls:Controls) {
     if(request)return;
     crossfade.available(!!next);
     order.update(next);
+    sheet.classList.toggle('sheet-playing',state?.playback==='playing');
     const track=state?.track;
     const label=state?.playback==='playing'?'正在播放':state?.playback==='paused'?'已暂停':'播放器';
     if(status.textContent!==label)status.textContent=label;
@@ -131,7 +132,7 @@ export function mountShelfPlayer(controls:Controls) {
       const song=opener?.dataset.song;
       const replacement=song?document.querySelector<HTMLElement>('.track-row[data-song="'+CSS.escape(song)+'"]'):null;
       const target=opener?.isConnected && opener!==document.body?opener:
-        replacement || document.querySelector<HTMLElement>('#library-playback .bar-open');
+        replacement || document.querySelector<HTMLElement>('#library-playback .bar-title');
       target?.focus({preventScroll:true});
     }
     opener=undefined;
@@ -146,6 +147,7 @@ export function mountShelfPlayer(controls:Controls) {
 
   function showRequest() {
     if(!request || !sheet.open)return;
+    sheet.classList.remove('sheet-playing');
     const {song,error}=request;
     title.textContent=song.title;artist.textContent=[song.artist,song.album].filter(Boolean).join(' · ');
     status.textContent=error || '正在准备播放…';
@@ -157,14 +159,12 @@ export function mountShelfPlayer(controls:Controls) {
     artwork?.abort();art.replaceChildren();art.hidden=true;trackId='';
     seeking=gainDragging=false;
   }
-  function beginPlayback(song:LibrarySong,from?:HTMLElement,destination:'box'|'player'='box') {
+  function beginPlayback(song:LibrarySong) {
     clearTimeout(confirmTimer);
     const selection={song};
     request=selection;
     controls.showSelection(song);
-    if(destination==='box'){
-      if(sheet.open){showRequest();select(tab);}else open(from);
-    }
+    if(sheet.open){showRequest();select(tab);}
     function failed(message:string) {
       if(request!==selection)return;
       clearTimeout(confirmTimer);
@@ -197,3 +197,5 @@ export function mountShelfPlayer(controls:Controls) {
   }
   return {open,beginPlayback,pendingSong,dismissFailure,close:()=>{if(sheet.open)sheet.close();},update,paint};
 }
+
+

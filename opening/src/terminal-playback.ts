@@ -8,7 +8,7 @@ export function mountTerminalPlayback(root:HTMLElement, connected:()=>void, disc
   let session:FoobarSession|undefined,generation=0,timer=0;
   const bar=mountPlaybackBar(find('#terminal-playback'),
     ()=>{if(session?.state)session.command(session.state.playback==='playing'?'pause':'play');},
-    time=>session?.command('seek',time));
+    time=>session?.command('seek',time),document.querySelector<HTMLElement>('#page-settings .settings-display')!);
   function tick() {
     if(session?.state?.playback!=='playing' || document.hidden)return;
     bar.paint(session.time);

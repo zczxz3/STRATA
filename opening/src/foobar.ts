@@ -34,7 +34,8 @@ export function playbackError(error: unknown, fallback: string) {
 }
 
 export function playbackSource(response: Response, fallback: string) {
-  return providerName(response.headers.get('X-Strata-Playback-Source')) || fallback;
+  const source=response.headers.get('X-Strata-Playback-Source');
+  return source==='local' ? '本地曲库' : providerName(source) || fallback;
 }
 
 export async function bridgeFetch(route: string, options?: RequestInit) {

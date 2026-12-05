@@ -2,9 +2,11 @@ import {mapGestures} from './zone-camera';
 import { zoneField, type Camera, type Zone } from './zone-prisms';
 
 import {namePrefix,savedName,zoneName} from './zone-name';
-import {printValue,recordHeader} from './record-sheet';
+import {recordHeader} from './record-sheet';
+import {mapZoom} from './ui-preferences';
 
 type ZoneEdits = {
+  openRemoval(zoneId:string):void;
   write(op:'create'|'rename'|'delete',zone?:Zone,name?:string):Promise<string>;
   refresh(focusId?:string):Promise<void>;
 };
@@ -19,7 +21,6 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
   let links:HTMLAnchorElement[]=[];
   let initialized=false;
   const input=editor.querySelector('input')!;
-  const nameEntry=editor.querySelector<HTMLElement>('.zone-name-entry')!;
   const error=editor.querySelector('[role="alert"]') as HTMLElement;
   let editing:Zone|undefined;
   let saving=false;
@@ -30,30 +31,53 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
   editor.querySelector('form')!.prepend(header);
   const editLine=editor.querySelector<HTMLElement>('.zone-edit-line')!;
   const count=editLine.querySelector<HTMLElement>('[data-zone-count]')!;
+  const removeTracks=editLine.querySelector<HTMLButtonElement>('[data-remove-tracks]')!;
   const remove=editor.querySelector<HTMLButtonElement>('[data-remove]')!;
+  const readStatus=editor.querySelector<HTMLElement>('[data-zone-read-error]')!;
+  const readAgain=readStatus.querySelector('button')!;
   const note=editor.querySelector<HTMLElement>('.zone-delete-note')!;
   let confirming=false;
+  let catalogAvailable=true;
 
+  function showCount(zone?:Zone) {
+    count.textContent=zone && !catalogAvailable ? '—' : String(zone?.count ?? 0);
+    removeTracks.hidden=!zone || zone.id==='unfiled';
+    removeTracks.disabled=!catalogAvailable || !zone?.count || saving;
+    submit.disabled=remove.disabled=saving || (!!zone && !catalogAvailable);
+    readStatus.hidden=!zone || catalogAvailable;
+  }
+  function setCatalogAvailable(available:boolean, message='') {
+    catalogAvailable=available;
+    map.inert=!available;
+    readStatus.querySelector('span')!.textContent=message;
+    if(editor.open)showCount(editing);
+  }
+  readAgain.onclick=async()=>{
+    readAgain.disabled=true;
+    try {await edits.refresh();} finally {readAgain.disabled=false;}
+  };
   function openEditor(zone?:Zone) {
     editing=zone;confirming=false;
-    setTitle(zone?'编辑分区':'新建分区',zone?'EDIT ZONE':'NEW ZONE');
-    printValue(count,String(zone?.count ?? 0));
+    setTitle(zone?'编辑分区':'新建分区');
+    showCount(zone);
     editLine.hidden=false;note.hidden=error.hidden=true;
     remove.hidden=!zone || zone.id==='unfiled';
     input.required=zone?.id!=='unfiled';
     input.setCustomValidity('');
     input.value=zone?zoneName(zone):'';
-    nameEntry.dataset.projection=input.value;
     submit.querySelector('span')!.textContent=zone?'保存':'创建分区';
     submit.querySelector('small')!.textContent=zone?'Save':'Create';
     editor.showModal();
     input.focus({preventScroll:true});input.select();
   }
   createButton.addEventListener('click',()=>openEditor());
-  input.addEventListener('input',()=>{ nameEntry.dataset.projection=input.value;input.setCustomValidity(''); error.hidden=true; });
+  removeTracks.onclick=()=>{
+    if (editing && !saving) edits.openRemoval(editing.id);
+  };
+  input.addEventListener('input',()=>{ input.setCustomValidity(''); error.hidden=true; });
   remove.onclick=()=>{
     if(!editing || saving) return;
-    confirming=true;setTitle('删除分区','DELETE ZONE');
+    confirming=true;setTitle('删除分区');
     note.textContent='删除「'+zoneName(editing)+'」及其对应的播放列表？其中有 '+editing.count+' 首歌曲，音频文件会保留。';
     note.hidden=false;remove.hidden=editLine.hidden=error.hidden=true;
     input.required=false;input.setCustomValidity('');
@@ -70,13 +94,13 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
   }
   editor.querySelector('form')!.addEventListener('submit',async e=>{
     e.preventDefault();
-    if(saving) return;
+    if(saving || (editing && !catalogAvailable)) return;
     const zone=editing, deleting=confirming, name=input.value.trim();
     if(!deleting && input.required && !name) {input.setCustomValidity('请输入分区名称。');input.reportValidity();return;}
     if(!deleting && name && links.some(link=>link.id!=='zone-'+zone?.id && link.title===name)){
       error.textContent='已有同名分区，请换一个名称。';error.hidden=false;return;
     }
-    saving=true;submit.disabled=cancel.disabled=remove.disabled=input.disabled=true;
+    saving=true;submit.disabled=cancel.disabled=remove.disabled=removeTracks.disabled=input.disabled=true;
     try {
       if(zone?.id==='unfiled'){
         if(name) localStorage.setItem(namePrefix+zone.id,name);else localStorage.removeItem(namePrefix+zone.id);
@@ -95,7 +119,7 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
       error.textContent=reason instanceof Error?reason.message:'分区操作失败，请重试。';error.hidden=false;
     } finally {
       saving=false;submit.disabled=cancel.disabled=remove.disabled=input.disabled=false;
-      if(editor.open) (confirming?cancel:input).focus();
+      if(editor.open) {showCount(editing);(confirming?cancel:input).focus();}
     }
   });
   cancel.onclick=()=>editor.close();
@@ -126,14 +150,32 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
   }
   field.onChange(layout);
   const {center,zoomAt}=mapGestures(map,field);
+  function applyZoom() {
+    const value=mapZoom.read();
+    if(value==='auto')field.reset();
+    else field.setCamera({...field.camera,zoom:Number(value)});
+  }
+  let appliedZoom=mapZoom.read();
+  function syncZoom() {
+    if(!initialized || appliedZoom===mapZoom.read() || !map.clientWidth)return;
+    appliedZoom=mapZoom.read();applyZoom();
+  }
+  mapZoom.listen(syncZoom);
   minus.onclick=()=>zoomAt(field.camera.zoom/1.25,center());
   plus.onclick=()=>zoomAt(field.camera.zoom*1.25,center());
   controls.querySelector<HTMLButtonElement>('[data-zoom="reset"]')!.onclick=()=>field.reset();
   window.addEventListener('pagehide', () => {
-    if (initialized) history.replaceState({...history.state, zoneCamera: field.camera}, '');
+    if (initialized) history.replaceState({...history.state, zoneCamera: field.camera, zoneZoomPreference:appliedZoom}, '');
   });
 
   function update(zones:Zone[],focusId?:string) {
+    if (editor.open && editing && !saving) {
+      const current=zones.find(zone=>zone.id===editing!.id);
+      if (current && current.title===editing.title && (!confirming || current.count===editing.count)) {
+        editing=current;
+        showCount(current);
+      } else editor.close();
+    }
     const requested=location.hash.slice(1);
     const active=document.activeElement;
     const focused=active instanceof HTMLAnchorElement && labels.contains(active) ? active.id : '';
@@ -156,7 +198,7 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
       pillar.className='zone-pillar';pillar.href=link.href;pillar.draggable=false;pillar.tabIndex=-1;pillar.setAttribute('aria-hidden','true');
       caption.append(link,rename);marker.append(pillar,caption);markers.append(marker);
       showName(zone,link);
-      const rememberCamera=()=>history.replaceState({...history.state,zoneCamera:field.camera},'','#'+encodeURIComponent(zone.id));
+      const rememberCamera=()=>history.replaceState({...history.state,zoneCamera:field.camera,zoneZoomPreference:appliedZoom},'','#'+encodeURIComponent(zone.id));
       link.addEventListener('click',rememberCamera);pillar.addEventListener('click',rememberCamera);
       link.addEventListener('focus',()=>{
         if (!link.matches(':focus-visible')) return;
@@ -179,11 +221,13 @@ export function mountZoneMap(map:HTMLElement, controls:HTMLElement, editor:HTMLD
         const bank=field.banks[at];
         field.setCamera({zoom:1,x:bank.x,y:bank.y});
       }
+      appliedZoom=mapZoom.read();
+      if((!camera && appliedZoom!=='auto') || (camera && (history.state?.zoneZoomPreference ?? 'auto')!==appliedZoom))applyZoom();
       if (at!==-1) links[at].focus({preventScroll:true});
     } else if (focused) links.find(link=>link.id===focused)?.focus({preventScroll:true});
     initialized=true;
   }
   layout();
-  return update;
+  return {update,syncZoom,setCatalogAvailable};
 }
 

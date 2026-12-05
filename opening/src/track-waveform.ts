@@ -122,9 +122,9 @@ class TrackWaveform {
     },350);
   }
 
-  cancelRead() {
+  cancelRead(keepPending=false) {
     clearTimeout(this.timer); this.timer=0;
-    if (this.pending && decoding!==this) {
+    if (!keepPending && this.pending && decoding!==this) {
       this.pending.controller.abort(); this.pending=undefined; this.attempted=false;
     }
   }
@@ -145,3 +145,4 @@ export function waveformFor(track: DesktopTrack | null, duration: number) {
   current?.updateBudget(duration,track?.channelCount);
   return current;
 }
+

@@ -13,16 +13,22 @@
 <body>
   <main class="music-deck" aria-label="音乐播放器">
     <div class="desk">
+        <div class="album-bay">
+          <a id="player-album" class="album-sleeve" href="./library.html" aria-label="浏览音乐目录 / Browse music library">
+            <span class="sleeve-print" aria-hidden="true"><span class="sleeve-insert"></span></span>
+            <span class="sleeve-caption"><span class="sleeve-label">专辑 <span lang="en">/ Album</span></span><span aria-hidden="true">↗</span></span>
+            <span id="sleeve-title">选择歌曲</span>
+          </a>
+        </div>
       <section class="record" aria-labelledby="track-title">
         <div class="track-metadata">
-          <p id="artist" lang="en"></p>
           <h1 tabindex="-1" id="track-title" lang="en">foobar2000</h1>
           <div id="deck-playback-notice" hidden>
             <span role="status"></span>
             <button type="button" class="file-link" hidden>收起提示</button>
           </div>
 
-          <span class="track-metadata-actions">
+          <span class="track-metadata-actions" data-settings-page="player" data-settings-group="当前曲目" data-settings-done>
             <button id="current-file" class="file-link" type="button" disabled>曲目卡 ↗</button>
             <button id="current-comments" class="file-link" type="button" aria-haspopup="dialog" hidden>翻看评论</button>
           </span>
@@ -40,48 +46,42 @@
         </div>
       </section>
       <aside class="controls" aria-label="播放控制">
-        <div class="album-bay">
-          <a id="player-album" class="album-sleeve" href="./library.html" aria-label="浏览音乐目录 / Browse music library">
-            <span class="sleeve-print" aria-hidden="true"><span class="sleeve-insert"></span></span>
-            <span class="sleeve-caption"><span class="sleeve-label">专辑 <span lang="en">/ Album</span></span><span aria-hidden="true">↗</span></span>
-            <span id="sleeve-title">选择歌曲</span>
-          </a>
-        </div>
         <div class="level">
-          <label for="volume"><b lang="en">VOL.</b><span>输出音量</span></label>
+          <label for="volume"><span>音量</span></label>
           <output id="level" for="volume">72</output>
           <input id="volume" aria-label="音量" type="range" min="0" max="100" value="72" disabled />
         </div>
         <div class="console">
-          <div class="console-strip" lang="en">TRANSPORT</div>
+          
           <div class="seek-keys">
             <button id="previous-track" type="button" title="上一首 / Previous track" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM20 4 9 12l11 8z"/></svg>
               <span class="action-label"><span>上一首</span><small lang="en">Previous</small></span>
             </button>
-            <button id="next-track" type="button" title="下一首 / Next track" disabled>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h3v16h-3zM4 4l11 8-11 8z"/></svg>
-              <span class="action-label"><span>下一首</span><small lang="en">Next</small></span>
-            </button>
-            <button id="back-ten" type="button" title="后退 10 秒 / Back 10 seconds" disabled><b>−10<small>s</small></b><span class="action-label"><span>后退</span><small lang="en">Back</small></span></button>
-            <button id="forward-ten" type="button" title="前进 10 秒 / Forward 10 seconds" disabled><b>+10<small>s</small></b><span class="action-label"><span>前进</span><small lang="en">Forward</small></span></button>
-          </div>
-          <div class="main-keys">
-            <label class="desktop-order">
-              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13V9h19m-5-5 5 5-5 5M26 19v4H7m5 5-5-5 5-5"/></svg>
-              <span class="action-label" aria-hidden="true"><span data-order-caption>播放模式</span><small lang="en">Mode ▾</small></span>
-              <select id="desktop-order" aria-label="播放模式" disabled></select>
-            </label>
             <button id="toggle" type="button" title="播放 / Play" disabled>
               <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path id="transport-symbol" d="M10 5 26 16 10 27Z"/></svg>
               <span class="action-label"><span>播放</span><small lang="en">Play</small></span>
             </button>
-            <button id="mute" type="button" aria-pressed="false" title="静音 / Mute" disabled>
+            <button id="next-track" type="button" title="下一首 / Next track" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h3v16h-3zM4 4l11 8-11 8z"/></svg>
+              <span class="action-label"><span>下一首</span><small lang="en">Next</small></span>
+            </button>
+            <button id="back-ten" data-settings-page="player" data-settings-group="跳转进度" type="button" title="后退 10 秒 / Back 10 seconds" disabled><b>−10<small>s</small></b><span class="action-label"><span>后退</span><small lang="en">Back</small></span></button>
+            <button id="forward-ten" data-settings-page="player" data-settings-group="跳转进度" type="button" title="前进 10 秒 / Forward 10 seconds" disabled><b>+10<small>s</small></b><span class="action-label"><span>前进</span><small lang="en">Forward</small></span></button>
+          </div>
+          <div class="main-keys">
+            <label class="desktop-order" data-settings-page="player" data-settings-group="播放选项">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13V9h19m-5-5 5 5-5 5M26 19v4H7m5 5-5-5 5-5"/></svg>
+              <span class="action-label" aria-hidden="true"><span data-order-caption>播放模式</span><small lang="en">Mode ▾</small></span>
+              <select id="desktop-order" aria-label="播放模式" disabled></select>
+            </label>
+
+            <button id="mute" data-settings-page="player" data-settings-group="播放选项" type="button" aria-pressed="false" title="静音 / Mute" disabled>
               <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13h5l7-6v18l-7-6H4z"/><path id="speaker-waves" d="M20 11q5 5 0 10m4-14q9 9 0 18"/></svg>
               <span class="action-label"><span>静音</span><small lang="en">Mute</small></span>
             </button>
           </div>
-          <div id="desktop-crossfade">
+          <div id="desktop-crossfade" data-settings-page="player" data-settings-group="播放选项">
             <label><input type="checkbox" data-crossfade disabled> 自动过渡 <small data-fade-duration></small></label>
             <p class="crossfade-notice" data-fade-notice role="status" hidden><span data-fade-message></span> <button type="button">重新读取</button></p>
           </div>
@@ -89,6 +89,7 @@
         </div>
       </aside>
       <div class="monitor-panels">
+        <details class="spectrum-disclosure"><summary>频谱分析</summary>
         <div id="spectrum-display">
           <h2 class="spectrum-title">频谱</h2>
           <div class="scope-label"><span class="signal-dot"></span><span id="trace-mode">等待桌面播放</span>
@@ -106,6 +107,7 @@
             <div class="frequencies"><span>40 Hz</span><span>200</span><span>1k</span><span>4k</span><span>16 kHz</span></div>
           </div>
         </div>
+        </details>
         <div id="player-captions"></div>
       </div>
     </div>
@@ -124,15 +126,36 @@
     </header>
     <div class="library-sheet">
       <div class="library-heading">
-        <h1 id="library-title" tabindex="-1" lang="en">Music Library</h1>
-        <div id="shelf-modes" class="shelf-modes" role="group" aria-label="音乐盒展示方式" hidden>
-          <button type="button" id="rack-mode" aria-pressed="true">盒架</button>
-          <button type="button" id="flat-mode" aria-pressed="false">平铺</button>
+        <h1 id="library-title" class="quiet-page-title" tabindex="-1">专辑架</h1>
+        <div id="shelf-header-actions">
+          <button id="shelf-view-switch" type="button" aria-controls="shelf-view flat-shelf" hidden>切到画廊</button>
+          <button id="shelf-settings-open" class="shelf-settings-open" type="button" title="设置" aria-haspopup="dialog" aria-controls="shelf-settings"><span class="settings-sliders" aria-hidden="true"></span>设置</button>
         </div>
+        <dialog id="shelf-settings" aria-labelledby="shelf-settings-title">
+          <header><h2 id="shelf-settings-title">音乐盒设置</h2><button type="button" data-close aria-label="关闭设置" autofocus>×</button></header>
+          <div class="settings-grid">
+            <section><h3>曲库</h3>
+              <div id="rack-column-field" hidden><label for="rack-column">歌单</label><select id="rack-column"></select></div>
+              <div id="gallery-filter-field" hidden><label for="gallery-filter">分区</label><select id="gallery-filter"></select></div>
         <div class="library-actions">
           <a id="library-daily" class="paper-action" href="./overview.html?view=sources&amp;browse=daily"><span class="action-label"><span>每日推荐</span><small lang="en">Daily picks</small></span></a>
           <button id="library-add" class="paper-action" type="button"><span class="action-label"><span>添加歌曲</span><small lang="en">Add tracks</small></span><span aria-hidden="true">＋</span></button>
+          <button id="zone-remove-tracks" class="paper-action" type="button" aria-haspopup="dialog" aria-controls="zone-tracks" hidden>移出歌曲</button>
         </div>
+            </section>
+            <section><h3>显示</h3>
+        <div id="shelf-modes" class="shelf-modes" role="group" aria-label="音乐盒展示方式" hidden>
+          <button type="button" id="rack-mode" aria-pressed="true">盒架</button>
+          <button type="button" id="flat-mode" aria-pressed="false">画廊</button>
+        </div>
+              <div id="gallery-layout-field" hidden><label for="gallery-layout">画廊样式</label><select id="gallery-layout"></select></div>
+              <label class="cue-setting"><span>盒架与画廊同步歌词</span><input type="checkbox" id="gallery-cue-toggle" checked></label>
+            </section>
+            <section class="settings-general"><h3>显示与歌词</h3>
+              <div id="shelf-display-actions"></div>
+            </section>
+          </div>
+        </dialog>
         <input id="library-files" type="file" multiple accept="audio/*,.m4a,.mp3,.flac,.wav,.ogg,.opus,.wv,.ape,.aif,.aiff" hidden>
       </div>
       <p id="library-status" role="status"></p>
@@ -160,22 +183,11 @@
         </div>
       </div>
       <div id="flat-shelf-scroll">
-        <section id="flat-shelf" aria-label="专辑封面墙" hidden></section>
+        <section id="flat-shelf" aria-label="专辑画廊" hidden>
+          <div id="gallery-lyrics" aria-label="正在播放的歌词"><span></span><strong></strong><small></small><span></span></div>
+        </section>
       </div>
       <p id="empty-directory" hidden>这个目录暂时没有歌曲。</p>
-      <dialog id="zone-tracks" aria-labelledby="zone-tracks-heading">
-        <form>
-          <h2 id="zone-tracks-heading">从音乐库添加歌曲</h2>
-          <input id="zone-track-search" type="search" aria-label="筛选可添加的歌曲" placeholder="歌名、歌手或专辑" autocomplete="off">
-          <div id="zone-track-options"></div>
-          <p id="zone-track-message" role="status"></p>
-          <div class="zone-track-actions">
-            <a id="zone-online-search" class="paper-action" href="./overview.html?view=sources&amp;provider=ne&amp;browse=album">在线搜索</a>
-            <button type="button" data-cancel>取消</button>
-            <button type="submit" disabled>加入分区</button>
-          </div>
-        </form>
-      </dialog>
     </div>
     <nav id="shelf-navigation" class="shelf-foot" hidden aria-label="档案架导航">
       <div class="rack-navigation">
@@ -186,15 +198,13 @@
           <button id="shelf-next" type="button" aria-label="下一份档案 / Next file"><span aria-hidden="true">→</span><span class="action-label"><span>下一份</span><small lang="en">Next file</small></span></button>
         </div>
       </div>
-      <div class="rack-navigation">
-        <span class="shelf-counter"><small id="column-number"></small><strong id="column-title"></strong></span>
-        <div id="column-arrows" class="rack-arrows">
-          <button id="column-prev" type="button" aria-label="上一列 / Previous column"><span aria-hidden="true">↓</span><span class="action-label"><span>上一列</span><small lang="en">Prev col.</small></span></button>
-          <button id="column-next" type="button" aria-label="下一列 / Next column"><span aria-hidden="true">↑</span><span class="action-label"><span>下一列</span><small lang="en">Next col.</small></span></button>
-        </div>
-      </div>
     </nav>
   </main>
   </div>
 </body>
 </html>
+
+
+
+
+

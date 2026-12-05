@@ -1,5 +1,5 @@
 import { fork, spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import lockfile from 'proper-lockfile';
@@ -12,6 +12,7 @@ import { createPlaybackSources, streamParams } from './playback-source.mjs';
 import { createPlaybackBuffer } from './playback-buffer.mjs';
 import { validId } from './music-providers.mjs';
 import { streamPrefix } from './bridge-paths.mjs';
+import {createCatalogAudio,publicAudioId} from './catalog-audio.mjs';
 export { validId };
 
 const directory = fileURLToPath(new URL('./online-runtime/', import.meta.url));
@@ -20,26 +21,41 @@ const tracks = join(data, 'tracks');
 const cache = new Map();
 const recordPath = (provider, id) => join(tracks, provider + '-' + id + '.json');
 
-function readRecord(provider, id) {
+function readRecord(provider, id, forWrite = false) {
   const key = provider + ':' + id;
   const path = recordPath(provider,id);
-  const stat = statSync(path,{bigint:true,throwIfNoEntry:false});
-  if (!stat) return null;
-  const cached = cache.get(key);
-  if (cached && cached.ino===stat.ino && cached.mtime===stat.mtimeNs && cached.size===stat.size) return cached.record;
-  const record = JSON.parse(readFileSync(path,'utf8'));
+  let stat, record;
+  try {
+    stat = statSync(path,{bigint:true,throwIfNoEntry:false});
+    if (!stat) return null;
+    const cached = cache.get(key);
+    if (cached && cached.ino===stat.ino && cached.mtime===stat.mtimeNs && cached.size===stat.size) return cached.record;
+    record = JSON.parse(readFileSync(path,'utf8'));
+  } catch (error) {
+    if (error instanceof SyntaxError || error.code==='ENOENT' || (!forWrite && error.code)) return null;
+    throw error;
+  }
+  if (record?.provider!==provider || record.id!==id || typeof record.ticket!=='string' ||
+      !/^[a-f0-9]{32}$/.test(record.ticket) ||
+      ['title','artist','album','cover'].some(field=>record[field]!=null && typeof record[field]!=='string')) return null;
   if (cache.size >= 2000) cache.delete(cache.keys().next().value);
   cache.set(key,{ino:stat.ino,mtime:stat.mtimeNs,size:stat.size,record});
   return record;
 }
 
+function streamTicket(record,guest) {
+  return guest ? createHmac('sha256',record.ticket).update('STRATA guest playback').digest('hex').slice(0,32) : record.ticket;
+}
 function recordAtPath(path) {
   if (!path.startsWith(streamPrefix)) return null;
   const parts = path.slice(streamPrefix.length).split('/');
+  const guest=parts[0]==='guest';
+  if(guest)parts.shift();
   const [provider, id, ticket] = parts;
-  if (parts.length !== 3 || !validId(provider,id) || !/^[a-f0-9]{32}$/.test(ticket)) return null;
+  if (parts.length !== 3 || !(validId(provider,id) || publicAudioId(provider,id)) || !/^[a-f0-9]{32}$/.test(ticket)) return null;
   const record = readRecord(provider,id);
-  return record?.ticket === ticket ? record : null;
+  if(!record || streamTicket(record,guest)!==ticket)return null;
+  return guest ? {...record,guest:true} : record;
 }
 
 export function onlineRecord(url) {
@@ -79,15 +95,15 @@ function mergeMetadata(record,track,fromShare) {
 
 async function saveRecord(provider, track, create, fromShare) {
   const id = String(track.id);
-  if (!validId(provider, id)) throw Error('Invalid track id');
-  const known=readRecord(provider,id);
+  if (!(validId(provider,id) || publicAudioId(provider,id))) throw Error('Invalid track id');
+  const known=readRecord(provider,id,true);
   if (known ? mergeMetadata(known,track,fromShare)===known : !create) return known;
   if (!known) await mkdir(tracks,{recursive:true});
   const path=recordPath(provider,id);
   const release=await lockfile.lock(path,{realpath:false,retries:{retries:12,minTimeout:15,maxTimeout:250,randomize:true}});
   try {
     // A search, an archive import or a second local bridge can update the same ticket.
-    const current=readRecord(provider,id);
+    const current=readRecord(provider,id,true);
     if (!create && !current) return null;
     const updated=mergeMetadata(current || {provider,id,ticket:randomBytes(16).toString('hex'),
       title:id,artist:'',album:'',duration:0,cover:''},track,fromShare);
@@ -108,9 +124,9 @@ export function refreshSavedTrack(provider,track,{fromShare=false}={}) {
   return saveRecord(provider,track,false,fromShare);
 }
 
-export async function trackLink(provider, track, port, {fromShare=false}={}) {
+export async function trackLink(provider, track, port, {fromShare=false,guest=false}={}) {
   const record=await saveRecord(provider,track,true,fromShare);
-  return 'http://127.0.0.1:' + port + streamPrefix + provider + '/' + record.id + '/' + record.ticket;
+  return 'http://127.0.0.1:' + port + streamPrefix + (guest?'guest/':'') + provider + '/' + record.id + '/' + streamTicket(record,guest);
 }
 
 export async function onlineCover(record, res) {
@@ -143,20 +159,25 @@ async function installIfNeeded() {
     child.once('exit', code => code === 0 ? resolve() : reject(Error('Online dependencies unavailable')));
   });
 }
+let installation;
+export function ensureOnlineDependencies(){
+  installation ??= installIfNeeded().catch(error=>{installation=undefined;throw error;});
+  return installation;
+}
 
 // Each Vite server owns its helper. Native playlists store only one per-track capability
 // on the stable STRATA address. The private port and its administrative key may rotate.
-export function onlineRuntime() {
+function musicHelper(profile) {
   let pending, child, closed = false;
   function ready() {
     if (closed) throw Error('Server closed');
     if (!pending) pending = (async () => {
-      await installIfNeeded();
+      await ensureOnlineDependencies();
       if (closed) throw Error('Server closed');
       const key = randomBytes(32).toString('hex');
       // Prefer the working IPv4 route for dual-stack music hosts. IPv6-only
       // hosts are still reachable and the desktop process keeps its DNS order.
-      const proc = fork(join(directory, 'bridge.js'), ['--data', data, '--port', '0'], {
+      const proc = fork(join(directory, 'bridge.js'), ['--data', profile, '--port', '0'], {
         cwd:directory, execArgv:['--dns-result-order=ipv4first'], env:{...process.env, STRATA_CHILD_KEY:key},
         stdio:['ignore','ignore','ignore','ipc'], windowsHide:true
       });
@@ -191,15 +212,39 @@ export function onlineRuntime() {
     }
     return response.json();
   }
-  const sources=createPlaybackSources(json, join(data,'opened-streams'));
+  return {url,json,close(){closed=true;child?.kill();}};
+}
+
+export function onlineRuntime() {
+  const account=musicHelper(data);
+  // Only search and audio requests can reach this profile. QR sessions live in the account helper.
+  const anonymous=musicHelper(join(data,'anonymous-playback'));
+  const sources=createPlaybackSources(account.json, join(data,'opened-streams'));
+  const catalogAudio=createCatalogAudio();
   const buffered=createPlaybackBuffer();
-  const bufferKey=record=>JSON.stringify([record.provider,record.id,record.ticket,record.albumId,record.audioId,
+  const bufferKey=record=>JSON.stringify([!!record.guest,record.provider,record.id,record.ticket,record.albumId,record.audioId,
     record.title,record.artist,record.album]);
   let generation=0;
-  const playback={...sources,clear() {generation++;buffered.clear();sources.clear();}};
+  async function guestAvailable(track,signal){
+    if(publicAudioId(track.provider,track.id))return catalogAudio.checkPublic(track,signal);
+    if(!validId(track.provider,track.id))return false;
+    const endpoint=await anonymous.url('/'+track.provider+'/play/'+track.id,streamParams(track));
+    const deadline=AbortSignal.timeout(6500);
+    const head=await fetch(endpoint,{method:'HEAD',redirect:'manual',signal:signal?AbortSignal.any([deadline,signal]):deadline});
+    return head.status===200 && /^audio\//.test(head.headers.get('content-type')) && Number(head.headers.get('content-length'))>0;
+  }
+  const playback={...sources,
+    async prepare(track,signal){
+      if(publicAudioId(track.provider,track.id))return catalogAudio.prepare(track,signal);
+      if(track.guest)return await guestAvailable(track,signal) ? track : null;
+      return sources.prepare(track);
+    },
+    selected(track){return track.guest || publicAudioId(track.provider,track.id) ? track : sources.selected(track);},
+    clear() {generation++;buffered.clear();sources.clear();}
+  };
   return {
-    close() { closed = true; playback.clear(); child?.kill(); },
-    json, playback,
+    close() { playback.clear(); catalogAudio.close(); account.close(); anonymous.close(); },
+    json:account.json, playback, guest:{json:anonymous.json,available:guestAvailable},
     bufferedAudio(record) {return buffered.read(bufferKey(record));},
     async media(req, res, analysis) {
       if (!['HEAD','GET'].includes(req.method)) return res.writeHead(405).end();
@@ -214,7 +259,8 @@ export function onlineRuntime() {
       const timer = setTimeout(cancel, 60000);
       async function openStream(source, signal) {
         const params = {title:source.title,artist:source.artist,album:source.album,...streamParams(source)};
-        const endpoint = await url('/' + source.provider + '/play/' + source.id, params);
+        const helper=record.guest ? anonymous : account;
+        const endpoint = await helper.url('/' + source.provider + '/play/' + source.id, params);
         if (analysis) endpoint.searchParams.set('analysis','1');
         // Bound the wait for headers separately from the lifetime of the song.
         const connecting = new AbortController();
@@ -240,9 +286,10 @@ export function onlineRuntime() {
         }
       }
       try {
-        const upstream = await playback.open(record, openStream, {
-          range:analysis ? undefined : req.headers.range, analysis:!!analysis, signal:abort.signal
-        });
+        const options={range:analysis ? undefined : req.headers.range, analysis:!!analysis, signal:abort.signal,method:req.method};
+        const upstream = publicAudioId(record.provider,record.id)
+          ? await catalogAudio.open(record,options)
+          : record.guest ? await openStream(record,abort.signal) : await playback.open(record,openStream,options);
         if (analysis) {
           if (!upstream.ok || !upstream.body) { await upstream.body?.cancel(); return res.writeHead(upstream.status===428 ? 428 : 502).end(); }
           const length = upstream.headers.get('content-length');

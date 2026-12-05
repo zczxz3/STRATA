@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { open, mkdir, writeFile, rename, unlink } from 'node:fs/promises';
+import { open, mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { onlineRecord } from './online-runtime.mjs';
 import { tagEncodingFor } from './tag-encoding-store.mjs';
 import { displayNativeTag } from './foobar-library.mjs';
 import { decodeLegacy, legacyEncodings } from './legacy-encoding.mjs';
-import { providerName } from './music-providers.mjs';
+import { isMusicProvider,providerName, validId } from './music-providers.mjs';
 
 const dir = join(process.env.STRATA_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'STRATA'), 'lyrics');
 const limit = 512 * 1024;
@@ -72,28 +72,89 @@ export async function importCaptions(req, res, id, preferred='auto') {
   }
   const bytes=Buffer.concat(chunks), decoded=decode(bytes,preferred);
   if (!decoded || !documentOf(decoded.text,'导入 LRC') || !stamp.test(decoded.text)) return res.writeHead(422).end();
+  await writeAttachment(id+'.lrc',bytes);
+  await clearCaptionChoice(id);
+  res.writeHead(204).end();
+}
+
+async function writeAttachment(name,bytes) {
   await mkdir(dir,{recursive:true});
   const tmp=join(dir,randomUUID()+'.tmp');
   try {
     await writeFile(tmp,bytes,{flag:'wx'});
-    await rename(tmp,join(dir,id+'.lrc'));
+    await rename(tmp,join(dir,name));
   } finally { await unlink(tmp).catch(()=>{}); }
-  res.writeHead(204).end();
 }
 
+export async function clearCaptionChoice(id) {
+  try { await unlink(join(dir,id+'.choice.json')); }
+  catch (error) { if(error.code!=='ENOENT')throw error; }
+}
+export async function saveCaptionChoice(id,doc) {
+  await writeAttachment(id+'.choice.json',JSON.stringify({...doc,selected:true}));
+}
+async function savedCaptionChoice(id) {
+  try {return JSON.parse(await readFile(join(dir,id+'.choice.json'),'utf8'));}
+  catch(error) {if(error.code!=='ENOENT' && !(error instanceof SyntaxError))throw error;}
+}
+
+const previews=new Map();
+function rememberPreview(key,doc) {
+  if(!doc || doc.kind==='missing')return;
+  if(previews.size>=64)previews.delete(previews.keys().next().value);
+  previews.set(key,{doc,expires:Date.now()+600000});
+}
+function lrclibDocument(record) {
+  if (record.instrumental) return {kind:'instrumental',source:'LRCLIB',text:''};
+  return documentOf(record.syncedLyrics,'LRCLIB') || documentOf(record.plainLyrics,'LRCLIB') || missing();
+}
+async function lrclibFetch(endpoint) {
+  return fetch('https://lrclib.net/api/'+endpoint,{headers:{'User-Agent':'STRATA/0.1 (local foobar2000 music player)'},signal:AbortSignal.timeout(8000)});
+}
+export function validCaptionCandidate(provider,id) {
+  return provider==='lrclib' ? /^\d{1,16}$/.test(id || '') : validId(provider,id);
+}
+export async function searchCaptions(runtime,provider,q) {
+  if(provider==='lrclib') {
+    const response=await lrclibFetch('search?'+new URLSearchParams({q}));
+    if(!response.ok)throw Error('LRCLIB unavailable');
+    const rows=await response.json();
+    return rows.flatMap(row=>{
+      const id=String(row.id),doc=lrclibDocument(row);
+      if(!validCaptionCandidate(provider,id) || doc.kind==='missing')return [];
+      rememberPreview(provider+':'+id,doc);
+      return [{id,title:row.trackName,artist:row.artistName,album:row.albumName,duration:row.duration,kind:doc.kind}];
+    });
+  }
+  const rows=await runtime.json('/'+provider+'/search',{q,type:'song'},AbortSignal.timeout(10000));
+  return rows.filter(row=>validId(provider,row.id)).map(row=>({
+    id:row.id,title:row.title,artist:row.artists.join(' / '),album:row.album,duration:row.ms/1000,
+  }));
+}
+export async function previewCaptions(runtime,provider,id) {
+  const key=provider+':'+id,hit=previews.get(key);
+  if(hit && hit.expires>Date.now())return hit.doc;
+  let doc;
+  if(provider==='lrclib') {
+    const response=await lrclibFetch('get/'+id);
+    if(response.status===404)return missing();
+    if(!response.ok)throw Error('LRCLIB unavailable');
+    doc=lrclibDocument(await response.json());
+  } else doc=await platformLyrics(runtime,provider,id,AbortSignal.timeout(10000)) || missing();
+  rememberPreview(key,doc);
+  return doc;
+}
 async function lrclib(track, duration) {
   if (!track.artist || !track.title || !(duration>0)) return missing();
   const query = new URLSearchParams({track_name:track.title,artist_name:track.artist,duration:String(Math.round(duration))});
   if (track.album) query.set('album_name',track.album);
-  const response=await fetch('https://lrclib.net/api/get?'+query, {headers:{'User-Agent':'STRATA/0.1 (local foobar2000 music player)'},signal:AbortSignal.timeout(8000)});
+  const response=await lrclibFetch('get?'+query);
   if (response.status===404) return missing();
   if (!response.ok) throw Error('LRCLIB unavailable');
-  const result=await response.json();
-  if (result.instrumental) return {kind:'instrumental', source:'LRCLIB', text:''};
-  return documentOf(result.syncedLyrics,'LRCLIB') || documentOf(result.plainLyrics,'LRCLIB') || missing();
+  return lrclibDocument(await response.json());
 }
-async function platformLyrics(runtime, provider, id) {
-  const data=await runtime.json('/'+provider+'/captions/'+id);
+async function platformLyrics(runtime, provider, id, signal) {
+  const data=await runtime.json('/'+provider+'/captions/'+id,{},signal);
   return documentOf(data.text,providerName(provider),data.translation);
 }
 async function netease(runtime, stream, track, duration) {
@@ -110,7 +171,7 @@ async function netease(runtime, stream, track, duration) {
 }
 async function remote(runtime, stream, track, duration, mode) {
   if (mode==='netease') return netease(runtime,stream,track,duration);
-  if (mode==='lrclib' || !stream) return lrclib(track,duration);
+  if (mode==='lrclib' || !isMusicProvider(stream?.provider)) return lrclib(track,duration);
   let error;
   try {
     const doc=await platformLyrics(runtime,stream.provider,stream.id);
@@ -149,6 +210,8 @@ async function localCaptions(id, columns, fieldCount, preferred, localOnly) {
 
 export async function findCaptions(runtime, track, player, fieldCount, mode, preferred='auto') {
   const id=track.id, columns=player.activeItem.columns, path=columns[3];
+  const selected=await savedCaptionChoice(id);
+  if(selected)return selected;
   let unreadable;
   if (mode==='local' || mode==='auto') {
     const local=await localCaptions(id,columns,fieldCount,preferred,mode==='local');

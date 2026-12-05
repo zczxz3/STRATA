@@ -4,10 +4,12 @@ STRATA 是一款基于 foobar2000 的 Windows 音乐播放器。可以按专辑�
 
 ## 下载与启动
 
-[下载 Windows x64 便携版 v0.1.0](https://github.com/zczxz3/STRATA/releases/download/v0.1.0/STRATA-v0.1.0-Windows-x64.zip) · [查看所有版本](https://github.com/zczxz3/STRATA/releases)
+[下载 Windows x64 预览版 v0.2.0-preview.1](https://github.com/zczxz3/STRATA/releases/download/v0.2.0-preview.1/STRATA-v0.2.0-preview.1-Windows-x64.zip) · [稳定版 v0.1.0](https://github.com/zczxz3/STRATA/releases/tag/v0.1.0) · [所有版本](https://github.com/zczxz3/STRATA/releases)
 
 1. 将 ZIP 完整解压到有写入权限的文件夹，双击 `Start STRATA.cmd`。便携包自带运行环境，首次启动会在本地准备播放器并打开浏览器。
-2. 在音乐分区或专辑架点「添加歌曲」。需要桌面歌词时，点导航栏里的「桌面歌词」。
+2. 首次启动时曲库为空。在「设置 → 专辑」中点「添加本地歌曲」，或去「音源」搜索。勾选免费筛选可以查找经过核验的免登录完整版。
+
+播放器默认使用亮场，背景渐变取自当前专辑封面。在播放器里右键歌词区可以搜索并选择歌词版本。播放时可以继续逛专辑架或画廊。要从某个分区移出歌曲，打开该分区的编辑窗口，点「移出歌曲」。
 
 如果从压缩包预览中打开了启动脚本，按提示选择原始 Windows ZIP 和存放位置即可。向导会完整解压到新文件夹并启动，已有同名目录时会使用 `STRATA (2)` 等新名称。
 

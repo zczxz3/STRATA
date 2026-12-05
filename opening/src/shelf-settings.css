@@ -1,0 +1,117 @@
+/* Library controls live in a modal so browsing uses the whole window. */
+html[data-screen=shelf] {--page-nav-height:0px}
+html[data-screen=shelf] body {padding-bottom:0}
+html[data-screen=shelf] .page-nav-bar {display:none}
+html[data-screen=shelf] #library-playback {bottom:0}
+#song-library .library-heading {pointer-events:auto}
+#shelf-header-actions {display:flex;align-items:center;gap:6px;grid-column:3;grid-row:1;justify-self:end;flex:none}
+#shelf-view-switch {
+  min-height:40px;padding:0 12px;border:1px solid var(--rule);border-radius:24px;
+  background:transparent;color:var(--paper-ink);font:500 14px/1.2 Barlow,"Microsoft YaHei",sans-serif;white-space:nowrap;cursor:pointer;
+}
+#shelf-view-switch:hover {background:color-mix(in srgb,var(--paper-ink) 7%,transparent)}
+@media(max-width:480px) {
+  #shelf-header-actions {gap:4px}
+  #shelf-view-switch {min-height:44px;padding-inline:8px}
+  #shelf-header-actions .shelf-settings-open {width:40px;min-height:44px;justify-content:center;padding:0;gap:0;font-size:0}
+}
+#song-library .library-heading {min-height:54px;margin:0;align-items:center;justify-content:space-between;gap:12px}
+#flat-shelf [hidden] {display:none!important}
+#song-library.has-rack .shelf-foot {min-height:42px;border:0;align-items:center}
+#song-library.has-rack :is(#rack-map,.rack-arrows .action-label,.shelf-counter>small) {display:none}
+#song-library.has-rack .rack-navigation {display:flex;flex-flow:row;align-items:center;gap:12px}
+#song-library.has-rack .rack-arrows {gap:3px}
+#song-library.has-rack .rack-arrows button {justify-content:center;min-width:42px}
+#song-library.has-rack .shelf-counter :is(b,strong) {display:inline;color:var(--shelf-muted);font-size:14px}
+#shelf-view:not(.is-reading) :is(.rack-tracking,#album-document,.track-with-file>.file-link,.album-label,.album-action small) {display:none}
+#shelf-view:not(.is-reading) .track-with-file {grid-template-columns:minmax(0,1fr)}
+html[data-screen=shelf]:has(.has-flat) {
+  min-height:100dvh;
+  --gallery-floor:#191e1e;--gallery-sky:#34444f;--gallery-glow:#51482a;
+  background:radial-gradient(ellipse at 13% 102%,var(--gallery-glow),transparent 65%),radial-gradient(ellipse at 80% 12%,color-mix(in srgb,var(--gallery-sky) 77%,var(--playing-cover-color,var(--gallery-sky))),transparent 72%),var(--gallery-floor);
+}
+html[data-screen=shelf][data-field=light]:has(.has-flat) {
+  --gallery-floor:var(--field-floor);--gallery-sky:var(--field-raised);
+  background:var(--gallery-floor);
+}
+html[data-screen=shelf]:has(.has-flat) :is(body,#library-workspace,#song-library,.gallery-stage) {background:transparent}
+#song-library:is(.has-rack,.has-flat) .library-sheet {width:100%;max-width:none}
+#song-library.has-rack .library-heading {align-self:center;width:min(90%,1650px)}
+#song-library.has-flat .library-heading {padding-inline:clamp(16px,3.2vw,60px)}
+#song-library:is(.has-rack,.has-flat) #library-status:not(:empty) {
+  position:absolute;inset:56px auto auto clamp(16px,3.2vw,60px);max-width:calc(100% - 32px);
+  margin:0;z-index:3;pointer-events:none;
+}
+#flat-shelf {position:relative;padding:0;gap:0}
+#gallery-lyrics {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:5px;
+  height:clamp(150px,16vw,196px);flex:none;padding:4px 8%;text-align:center;line-height:1.3;z-index:1;
+}
+#gallery-lyrics :is(span,strong,small) {overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+#gallery-lyrics span {font-size:clamp(12px,1vw,16px);opacity:.65;-webkit-line-clamp:1}
+#gallery-lyrics strong {font-size:clamp(19px,2vw,30px);font-weight:600}
+#gallery-lyrics small {font-size:clamp(14px,1.25vw,19px)}
+#gallery-lyrics[data-phase=upcoming] {color:var(--shelf-muted)}
+#gallery-lyrics[data-phase=upcoming] strong {font-weight:500}
+#gallery-lyrics[data-phase=status] strong {font-size:14px;font-weight:400;color:var(--shelf-muted)}
+#gallery-lyrics :empty,#gallery-lyrics[data-translation=off] small {display:none}
+.without-cues #gallery-lyrics,#flat-shelf.gallery-reading #gallery-lyrics {display:none}
+.has-rack:not(.without-cues) #shelf-view {
+  display:flex;flex-direction:column;flex:1;min-height:0;
+}
+.has-rack:not(.without-cues) #shelf-view > .shelf-layout {
+  position:relative;flex:1;min-height:0;width:100%;align-self:center;
+}
+.has-rack .shelf-layout {overflow:clip}
+.has-rack #case-stage::before {
+  content:"";position:absolute;inset:auto 0 0;height:calc(var(--listening-height) + 68px);
+  z-index:2;pointer-events:none;
+  background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--rack-field) 70%,transparent));
+}
+@media(min-width:741px),(orientation:landscape) {
+  .has-rack .album-file {
+    top:0;bottom:var(--listening-height);transform:none;
+    display:flex;flex-direction:column;justify-content:safe center;
+  }
+  .has-rack .rack-copy {min-height:0;overflow-y:auto;scrollbar-width:thin;pointer-events:auto}
+}
+@media(max-width:760px) {
+  #song-library.has-rack .library-heading {width:100%}
+}
+@media(max-width:740px) and (orientation:portrait) {
+  .has-rack .album-file {bottom:calc(var(--listening-height) + 48px)}
+}
+.gallery-stage {overflow:hidden}
+.gallery-sleeves {z-index:0}
+#flat-shelf[data-layout=spine]:not(.gallery-reading) .flat-case {left:calc(50% + var(--edge-shift) * 10cqw)}
+#flat-shelf[data-layout=wall]:not(.gallery-reading) .flat-case {left:calc(50% + var(--edge-shift) * 16cqw)}
+.gallery-stage .gallery-browse {position:absolute;right:clamp(8px,1.2vw,24px);top:50%;transform:translateY(-50%);z-index:2;display:grid;gap:8px}
+.gallery-browse button {display:grid;place-items:center;width:42px;height:42px;padding:0;border:1px solid var(--field-rule);border-radius:50%;background:color-mix(in srgb,var(--gallery-floor) 60%,transparent);color:var(--paper-ink);font:18px/1 Barlow,sans-serif;cursor:pointer}
+.gallery-browse button:hover:enabled {background:color-mix(in srgb,var(--gallery-sky) 80%,transparent)}
+.gallery-footer {flex:none;gap:14px;margin:0;padding:8px clamp(16px,3.2vw,60px) 16px;border:0}
+.gallery-footer .gallery-summary h2 {font-size:clamp(17px,1.6vw,24px)}
+.gallery-footer output {font-size:12px;color:var(--shelf-muted);font-variant-numeric:tabular-nums}
+.gallery-footer .gallery-inspect {min-height:40px}
+#flat-shelf:not(.gallery-reading) .gallery-summary h2 {display:none}
+.gallery-preview .file-link {color:var(--shelf-muted)}
+#song-library .gallery-caption {color:var(--paper-ink);opacity:.8}
+html[data-screen=shelf] .bar-play {border-radius:50%}
+html[data-screen=shelf]:has(.has-flat,.has-rack:not(.without-cues)) .bar-lyric {display:none}
+html[data-screen=shelf]:has(.has-flat,.has-rack:not(.without-cues)) .bar-text .bar-artist {display:block}
+@media(max-width:600px) {
+  #song-library .library-heading {min-height:52px}
+  .gallery-footer {flex-wrap:nowrap;gap:8px;padding-bottom:10px}
+  .gallery-footer .gallery-summary {flex:1;min-width:0}
+  .gallery-footer .gallery-summary p {font-size:12px}
+  .gallery-browse button {width:40px;height:40px}
+}
+@media(max-height:550px) {
+  #gallery-lyrics span {display:none}
+  #gallery-lyrics {height:clamp(92px,12vw,112px);gap:3px}
+  #gallery-lyrics strong {font-size:clamp(19px,2vw,22px)}
+  #gallery-lyrics small {font-size:clamp(14px,1.25vw,16px)}
+}
+
+
+
+

@@ -1,142 +1,166 @@
-import type { ShelfAlbum, ShelfColumn } from './album-shelf';
+import type { ShelfColumn, ShelfAlbum } from './album-shelf';
 import { loadShelfArt } from './shelf-art';
-import { node } from './archive-info';
+import { action, elapsed, node } from './archive-info';
 import './flat-shelf.css';
 
-function poster(album:ShelfAlbum, zone:string, c:number, r:number) {
-  const button=node('button','','flat-case');
-  button.type='button';
-  button.dataset.album=album.key; button.dataset.column=String(c); button.dataset.row=String(r);
-  button.title=[album.title,album.artist].filter(Boolean).join(' · ');
-  button.setAttribute('aria-label','选择专辑 · '+button.title);
-  const cover=node('span','','flat-cover');
-  const copy=node('span','','poster-copy');
-  copy.append(node('strong',album.title),node('span',album.artist,'poster-artist'));
-  const detail=node('span','查看曲目 ↗','poster-open');
-  button.append(cover,node('span',zone,'poster-zone'),copy,detail);
-  return button;
-}
+import { galleryLayout } from './ui-preferences';
+type Sleeve = { column:number; row:number; album:ShelfAlbum };
 
 export function mountFlatShelf(root:HTMLElement, select:(c:number,r?:number)=>void, open:()=>void) {
-  const filters=node('div','','poster-filters'), wall=node('div','','poster-wall');
-  filters.setAttribute('role','group'); filters.setAttribute('aria-label','筛选音乐分区');
-  const scroller=root.parentElement!;
-  let catalog:ShelfColumn[]|undefined, signature='', filterKey:string|null=null;
-  let buttons:HTMLButtonElement[][]=[], current:HTMLButtonElement|undefined;
-  let loads=new AbortController();
-  const observer=new IntersectionObserver(entries=>{
-    for (const {target,isIntersecting} of entries) {
-      if(!isIntersecting) continue;
-      observer.unobserve(target);
-      const tile=target as HTMLButtonElement;
-      const album=catalog?.[Number(tile.dataset.column)]?.albums[Number(tile.dataset.row)];
-      if(!album) continue;
-      const signal=loads.signal;
-      void loadShelfArt(album.art,album.bundled,signal).then(image=>{
-        if(image && !signal.aborted) tile.querySelector('.flat-cover')?.replaceChildren(image);
-      });
-    }
-  },{root:scroller,rootMargin:'320px'});
-
-  function arrange() {
-    if(!catalog) return;
-    const count=catalog.reduce((n,col)=>n+(filterKey===null || col.key===filterKey?col.albums.length:0),0);
-    const compact=count>=4 && count<=6;
-    wall.classList.toggle('compact-posters',compact);
-    let ordinary=0;
-    buttons.forEach((group,c)=>{
-      const hidden=filterKey!==null && catalog![c].key!==filterKey;
-      for(const tile of group) {
-        tile.hidden=hidden;
-        if(hidden) continue;
-        const i=tile===current?-1:ordinary++;
-        tile.classList.toggle('wide-poster',i>=0 && (compact ? count===6 && i>=3 : i%5===0 || i%5>=3));
-        tile.classList.toggle('tall-poster',compact && count!==5 && i===1);
-        tile.classList.toggle('last-wide',count%2===0 && i===count-2);
-      }
-    });
-    wall.dataset.count=String(Math.min(count,5));
-    for(const filter of filters.querySelectorAll('button')) {
-      filter.setAttribute('aria-pressed',String((filter.dataset.zone??null)===filterKey));
-    }
+  const filters=document.querySelector<HTMLSelectElement>('#gallery-filter')!;
+  const modes=document.querySelector<HTMLSelectElement>('#gallery-layout')!;
+  const filterField=document.getElementById('gallery-filter-field')!;
+  const layoutField=document.getElementById('gallery-layout-field')!;
+  const stage=node('div','','gallery-stage'), wall=node('div','','gallery-sleeves');
+  const footer=node('div','','gallery-footer'), title=node('h2'), artist=node('p');
+  const summary=node('div','','gallery-summary'), counter=node('output');
+  counter.setAttribute('aria-label','专辑位置');
+  const browse=node('div','','gallery-browse');
+  const previous=action('←',()=>step('ArrowLeft')), next=action('→',()=>step('ArrowRight'));
+  previous.setAttribute('aria-label','上张专辑'); next.setAttribute('aria-label','下张专辑');
+  const inspect=action('抽出封套',open); inspect.className='gallery-inspect';
+  const list=node('ul','','track-list gallery-tracks'), preview=node('section','','gallery-preview');
+  const notes=action('专辑介绍与盒签',()=>document.getElementById('album-document')?.click());
+  notes.className='file-link'; preview.setAttribute('aria-label','专辑曲目'); preview.hidden=true;
+  preview.append(list,notes); summary.append(title,artist); browse.append(previous,next);
+  footer.append(summary,counter,inspect); stage.append(wall,preview,browse);
+  root.append(stage,footer);
+  let layout=galleryLayout.read();
+  for(const [key,name] of Object.entries(galleryLayout.choices)) modes.add(new Option(name,key));
+  modes.value=layout;
+  modes.onchange=()=>galleryLayout.set(modes.value);
+  galleryLayout.listen(()=>{
+    layout=modes.value=galleryLayout.read();
+    paint();
+  });
+  let catalog:ShelfColumn[]|undefined, filter:string|null=null, items:Sleeve[]=[];
+  let active=0, reading=false;
+  const tiles=new Map<number,{button:HTMLButtonElement;load:AbortController}>();
+  function clearTiles() {
+    for(const {button,load} of tiles.values()){load.abort();button.remove();}
+    tiles.clear();
   }
-  filters.onclick=event=>{
-    const button=(event.target as Element).closest('button');
-    if(!button || !catalog) return;
-    filterKey=button.dataset.zone??null;
-    const c=catalog.findIndex(group=>group.key===filterKey);
-    if(c>=0 && Number(current?.dataset.column)!==c) select(c);
-    else arrange();
-    scroller.scrollTop=0;
+  function rebuildItems() {
+    items=[];
+    for(const [column,group] of (catalog || []).entries()) {
+      if(filter!==null && filter!==group.key)continue;
+      group.albums.forEach((album,row)=>items.push({column,row,album}));
+    }
+    clearTiles();
+  }
+  function buildFilters() {
+    filters.replaceChildren(new Option('全部分区',''));
+    for(const group of catalog || []) filters.add(new Option(group.title,group.key));
+  }
+  filters.onchange=()=>{
+    if(reading)return;
+    const selected=items[active];
+    filter=filters.value || null;
+    rebuildItems();
+    active=Math.max(0,items.findIndex(item=>item.column===selected?.column && item.row===selected?.row));
+    const item=items[active];
+    if(item)select(item.column,item.row);
+    paint();
   };
-  wall.onclick=event=>{
-    const tile=(event.target as Element).closest<HTMLButtonElement>('.flat-case');
-    if(!tile) return;
-    if(tile===current) open(); else select(Number(tile.dataset.column),Number(tile.dataset.row));
-  };
-  function build(columns:ShelfColumn[]) {
-    loads.abort();loads=new AbortController();observer.disconnect();
-    const addFilter=(text:string,key?:string)=>{
-      const b=node('button',text);b.type='button';if(key!==undefined)b.dataset.zone=key;filters.append(b);
+  function makeTile(index:number) {
+    const {album,column,row}=items[index], button=node('button','','flat-case');
+    button.type='button'; button.dataset.column=String(column);button.dataset.row=String(row);button.dataset.album=album.key;
+    button.setAttribute('aria-label','抽出封套 · '+[album.title,album.artist].filter(Boolean).join(' · '));
+    const plane=node('span','','gallery-plane'), cover=node('span','','flat-cover');
+    const mark=node('span',album.title,'cover-imprint');
+    cover.append(mark); plane.append(cover,node('span',album.title,'gallery-caption')); button.append(plane);
+    const load=new AbortController();
+    void loadShelfArt(album.art,album.bundled,load.signal).then(image=>{
+      if(image && !load.signal.aborted){image.alt='';image.draggable=false;cover.replaceChildren(image);}
+    });
+    button.onclick=()=>{
+      if(reading || suppressClick)return;
+      select(column,row); open();
     };
-    filters.replaceChildren();filters.hidden=columns.length<2;
-    addFilter('全部分区');
-    const page=document.createDocumentFragment();
-    buttons=columns.map((column,c)=>{
-      addFilter(column.title,column.key);
-      return column.albums.map((album,r)=>{
-        const tile=poster(album,column.title,c,r);
-        page.append(tile);observer.observe(tile);return tile;
-      });
-    });
-    wall.replaceChildren(page);root.replaceChildren(filters,wall);current=undefined;
+    wall.append(button);const tile={button,load};tiles.set(index,tile);return tile;
   }
-  function show(columns:ShelfColumn[],c:number,r:number) {
-    const hadFocus=wall.contains(document.activeElement);
-    if(catalog!==columns) {
-      catalog=columns;
-      const next=JSON.stringify(columns.map(col=>[col.key,col.title,col.albums.map(a=>[a.key,a.title,a.artist,a.art,a.bundled])]));
-      if(signature!==next) {build(columns);signature=next;}
+  function paint() {
+    const item=items[active];if(!item)return;
+    root.dataset.layout=layout;root.classList.toggle('gallery-reading',reading);
+    filters.value=filter || '';
+    filterField.hidden=reading || (catalog?.length || 0)<2;
+    layoutField.hidden=reading;
+    browse.hidden=reading || items.length<2; preview.hidden=!reading;
+    title.textContent=item.album.title;
+    artist.textContent=[item.album.artist,typeof item.album.count==='number'?item.album.count+' 首':'',elapsed(item.album.seconds || 0)].filter(x=>x && x!=='—').join('  ·  ');
+    counter.textContent=String(active+1).padStart(2,'0')+' / '+String(items.length).padStart(2,'0');
+    previous.disabled=active===0;next.disabled=active===items.length-1;
+    previous.textContent=layout==='vertical'?'↑':'←';next.textContent=layout==='vertical'?'↓':'→';
+    inspect.textContent=reading?'继续逛':'查看曲目';inspect.setAttribute('aria-expanded',String(reading));
+    const radius=layout==='spine'?4:2;
+    const left=Math.min(active,radius), right=Math.min(items.length-active-1,radius);
+    wall.style.setProperty('--edge-shift',String((left-right)/2));
+    for(const [i,tile] of tiles) {
+      if(Math.abs(i-active)>radius){tile.load.abort();tile.button.remove();tiles.delete(i);}
     }
-    const selected=buttons[c][r];
-    if(current===selected) return;
-    if(current) {current.removeAttribute('aria-current');current.setAttribute('aria-label','选择专辑 · '+current.title);}
-    current=selected;selected.setAttribute('aria-current','true');selected.setAttribute('aria-label','查看曲目 · '+selected.title);
-    if(filterKey!==null && filterKey!==columns[c].key) filterKey=null;
-    arrange();
-    if(hadFocus) selected.focus({preventScroll:true});
-    revealSelected();
-  }
-  function revealSelected() {
-    if(!current) return;
-    const clip=scroller.getBoundingClientRect(),tile=current.getBoundingClientRect();
-    const top=clip.top+(filters.hidden?0:filters.offsetHeight);
-    if(tile.top<top || tile.height>clip.bottom-top) scroller.scrollTop+=tile.top-top;
-    else if(tile.bottom>clip.bottom) scroller.scrollTop+=tile.bottom-clip.bottom;
-  }
-  function step(key:string) {
-    if(!current) return;
-    const horizontal=key==='ArrowLeft'||key==='ArrowRight';
-    const sign=key==='ArrowLeft'||key==='ArrowUp'?-1:1;
-    const origin=current.getBoundingClientRect();
-    const center=(r:DOMRect)=>[r.x+r.width/2,r.y+r.height/2];
-    const [x,y]=center(origin);
-    let score=Infinity,best:HTMLButtonElement|undefined;
-    for(const tile of wall.querySelectorAll<HTMLButtonElement>('.flat-case:not([hidden])')) {
-      if(tile===current)continue;
-      const rect=tile.getBoundingClientRect(),[tx,ty]=center(rect);
-      const along=sign*(horizontal?tx-x:ty-y),cross=Math.abs(horizontal?ty-y:tx-x);
-      if(along<=1)continue;
-      const gap=horizontal?Math.max(0,rect.top-origin.bottom,origin.top-rect.bottom):Math.max(0,rect.left-origin.right,origin.left-rect.right);
-      const rank=along+cross*.6+gap*4;
-      if(rank<score){best=tile;score=rank;}
+    for(let i=Math.max(0,active-radius);i<=Math.min(items.length-1,active+radius);i++) {
+      const {button}=tiles.get(i) || makeTile(i);
+      const offset=i-active, distance=Math.abs(offset);
+      button.style.setProperty('--offset',String(offset));
+      button.style.setProperty('--stagger',String(Math.sin(offset*1.7)));
+      button.style.setProperty('--tilt',(42+Math.sin(offset*.7)*20)+'deg');
+      button.style.setProperty('--depth',String(900/(900-(Math.sin(offset*1.25)*110-distance*48)*.8)));
+      button.style.zIndex=String(20-distance);
+      button.dataset.offset=String(offset);
+      button.tabIndex=offset===0 && !reading?0:-1;
+      button.disabled=reading;
+      if(!offset)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
     }
-    if(best){select(Number(best.dataset.column),Number(best.dataset.row));best.focus({preventScroll:true});}
   }
-  return {show,step,revealSelected,focusSelected(){current?.focus({preventScroll:true});},hide(){
-    if(!catalog)return;
-    loads.abort();observer.disconnect();root.replaceChildren();wall.replaceChildren();filters.replaceChildren();
-    buttons=[];catalog=current=undefined;signature='';
+  function show(columns:ShelfColumn[],c:number,r:number,expanded=false) {
+    const focused=wall.contains(document.activeElement);
+    const changed=catalog!==columns;
+    catalog=columns;reading=expanded;
+    const resetFilter=filter!==null && filter!==columns[c].key;
+    if(resetFilter)filter=null;
+    if(changed || resetFilter){rebuildItems();buildFilters();}
+    active=Math.max(0,items.findIndex(item=>item.column===c && item.row===r));paint();
+    if(focused && !reading)focusSelected();
+  }
+  function focusSelected(){tiles.get(active)?.button.focus({preventScroll:true});}
+  function step(key:string){
+    if(reading)return;
+    const delta=key==='ArrowLeft'||key==='ArrowUp'?-1:1;
+    const item=items[active+delta];if(item)select(item.column,item.row);
+  }
+  let drag:{id:number;x:number;y:number}|undefined, suppressClick=false, lastWheel=-Infinity;
+  wall.addEventListener('pointerdown',e=>{
+    if(reading || e.button!==0 || !e.isPrimary)return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY};suppressClick=false;
+  });
+  wall.addEventListener('pointermove',e=>{
+    if(reading)return;
+    if(drag?.id===e.pointerId){
+      const delta=layout==='vertical'?e.clientY-drag.y:e.clientX-drag.x;
+      if(Math.abs(delta)>8){suppressClick=true;wall.setPointerCapture(e.pointerId);}
+      if(Math.abs(delta)>Math.max(38,wall.clientWidth*.063)){
+        step(delta<0?'ArrowRight':'ArrowLeft');drag.x=e.clientX;drag.y=e.clientY;
+      }
+    } else if(!drag && layout==='spine' && e.pointerType==='mouse' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const rect=wall.getBoundingClientRect();
+      wall.style.setProperty('--look',((e.clientX-rect.left)/Math.max(1,rect.width)*2-1)*-7+'deg');
+    }
+  });
+  function endDrag(){drag=undefined;window.setTimeout(()=>{suppressClick=false;},0);}
+  wall.addEventListener('pointerup',endDrag);wall.addEventListener('pointercancel',endDrag);
+  wall.addEventListener('pointerleave',()=>{wall.style.removeProperty('--look');if(!suppressClick)drag=undefined;});
+  wall.addEventListener('wheel',e=>{
+    if(reading || e.ctrlKey || !items.length)return;
+    const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+    if(!delta)return;
+    e.preventDefault();
+    if(performance.now()-lastWheel<160)return;
+    step(delta>0?'ArrowRight':'ArrowLeft');lastWheel=performance.now();
+  },{passive:false});
+  return {show,step,list,focusSelected,focusPreview:()=>inspect.focus({preventScroll:true}),hide(){
+    filterField.hidden=layoutField.hidden=true;
+    clearTiles();items=[];catalog=undefined;reading=false;list.replaceChildren();drag=undefined;
   }};
 }
+
 

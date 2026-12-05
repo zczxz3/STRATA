@@ -1,9 +1,11 @@
 import './playback-destination.css';
+import { loadShelfArt } from './shelf-art';
+import { locator, type LibrarySong } from './catalog';
 
-export type PlaybackDestination = 'box' | 'player';
+export type PlaybackDestination = 'current' | 'player';
 
 interface DestinationPicker {
-  choose(song: {title: string; artist: string}, onPick: (dest: PlaybackDestination) => void, from?: HTMLElement): void;
+  choose(song: LibrarySong, onPick: (dest: PlaybackDestination) => void, from?: HTMLElement): void;
   close(): void;
 }
 
@@ -21,20 +23,25 @@ export function mountPlaybackDestination(): DestinationPicker {
       <h2 id="destination-heading">选择播放位置</h2>
       <button type="button" data-cancel>取消</button>
     </header>
-    <p id="destination-song"></p>
-    <p id="destination-artist"></p>
+    <div class="destination-record"><div class="destination-art" aria-hidden="true"></div>
+      <div><p id="destination-song"></p><p id="destination-artist"></p></div>
+    </div>
     <div class="destination-actions">
-      <button type="button" data-box autofocus>在音乐盒播放</button>
+      <button type="button" data-current autofocus>在当前界面播放</button>
       <button type="button" data-player>前往播放器</button>
     </div>`;
   document.body.append(dialog);
 
   const title = dialog.querySelector<HTMLElement>('#destination-song')!;
   const artist = dialog.querySelector<HTMLElement>('#destination-artist')!;
-  const box = dialog.querySelector<HTMLButtonElement>('[data-box]')!;
+  const currentPage = dialog.querySelector<HTMLButtonElement>('[data-current]')!;
   let pending: {pick: (dest: PlaybackDestination) => void; from?: HTMLElement} | undefined;
 
+  const art=dialog.querySelector<HTMLElement>('.destination-art')!;
+  let artwork:AbortController|undefined;
+
   function finish(dest?: PlaybackDestination) {
+    artwork?.abort();
     const current = pending;
     pending = undefined;
     if (dialog.open) dialog.close();
@@ -42,7 +49,7 @@ export function mountPlaybackDestination(): DestinationPicker {
     if (dest) current?.pick(dest);
   }
 
-  box.onclick = () => finish('box');
+  currentPage.onclick = () => finish('current');
   dialog.querySelector<HTMLButtonElement>('[data-player]')!.onclick = () => finish('player');
   dialog.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = () => finish();
   dialog.addEventListener('cancel', event => {
@@ -59,12 +66,18 @@ export function mountPlaybackDestination(): DestinationPicker {
       const focused = document.activeElement;
       const opener = focused instanceof HTMLElement && !dialog.contains(focused) ? focused : pending?.from;
       pending = {pick: onPick, from: from ?? opener};
+      artwork?.abort(); art.replaceChildren();
+      const {signal}=artwork=new AbortController();
+      void loadShelfArt(song.list?'library-art?'+locator(song):undefined,song.bundled,signal).then(image=>{
+        if(image && !signal.aborted)art.replaceChildren(image);
+      });
       title.textContent = song.title;
       artist.textContent = song.artist.trim();
       if (!dialog.open) dialog.showModal();
-      box.focus({preventScroll: true});
+      currentPage.focus({preventScroll: true});
     },
     close: () => finish(),
   };
   return picker;
 }
+

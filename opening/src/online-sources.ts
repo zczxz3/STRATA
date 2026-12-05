@@ -1,4 +1,6 @@
 import './online-sources.css';
+import { catalogAccess } from './ui-preferences';
+import {catalogRow, freeLabel, searchGuest, siteIds, siteName, type CatalogView, type CatalogTrack} from './guest-search';
 import { bridgeFetch, BridgeError, clock, playbackError, playbackSource } from './foobar';
 import {composeShare} from './share-entry';
 import { albumResult, type AlbumHit } from './source-albums';
@@ -33,10 +35,10 @@ function message(error:unknown) {
 }
 
 export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
-  root.innerHTML = '<h2>在线音乐</h2><div class="online-switch" role="group" aria-label="音乐平台">' +
-    Object.entries(names).map(([id,name])=>`<button data-provider="${id}">${name}</button>`).join('') + '</div>' +
-    '<div class="online-account"><span data-account role="status"></span><button data-login>扫码登录</button></div>' +
-    '<form class="online-search"><div class="online-search-kinds" role="group" aria-label="搜索类别"><button type="button" data-kind="song" aria-pressed="true">歌曲</button><button type="button" data-kind="album" aria-pressed="false">专辑</button></div><input type="search" maxlength="120" aria-label="歌曲或歌手" placeholder="输入歌名或歌手" required><button type="submit">搜索</button><button type="button" data-daily aria-pressed="false">每日推荐</button><button type="button" data-lists>我的歌单</button></form>' +
+  root.innerHTML = '<div class="online-switch" role="group" aria-label="音乐平台">' +
+    '<button data-catalog="catalog">聚合搜索</button>' + Object.entries(names).map(([id,name])=>`<button data-provider="${id}">${name}</button>`).join('') + '<button data-catalog="kgs">酷狗音乐标准版</button><button data-catalog="kuwo">酷我音乐</button></div>' +
+    '<div class="online-account"><span data-account role="status"></span><button data-login>扫码登录</button><button data-web-logout hidden>退出酷我</button></div>' +
+    '<form class="online-search"><select class="catalog-filter" aria-label="搜索音源" hidden><option value="all">全部音源</option></select><select class="catalog-access" aria-label="播放权限" hidden><option value="free">仅免费（免登录）</option><option value="all">全部（含会员）</option></select><div class="online-search-kinds" role="group" aria-label="搜索类别"><button type="button" data-kind="song" aria-pressed="true">歌曲</button><button type="button" data-kind="album" aria-pressed="false">专辑</button></div><input type="search" maxlength="120" aria-label="歌曲或歌手" placeholder="输入歌名或歌手" required><button type="submit">搜索</button><div class="source-discovery" data-settings-page="sources" data-settings-group="音乐发现" data-settings-done><button type="button" data-daily aria-pressed="false">每日推荐</button><button type="button" data-lists>我的歌单</button></div></form>' +
     '<p class="online-status" role="status"></p><div class="online-tools" hidden><button data-back hidden>返回歌单</button><label>加入分区 <select aria-label="目标分区"></select></label></div>' +
     '<form class="online-import" hidden><label>本地播放列表名称 <input maxlength="64" required></label><button>保存歌单</button><button type="button">取消</button></form>' +
     '<div class="online-results"></div><button data-more hidden>显示更多</button>' +
@@ -52,6 +54,15 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   const dialog=find<HTMLDialogElement>('dialog'), qrStatus=find('.online-qr p'), qrImage=find<HTMLImageElement>('.qr-frame img');
   const channel=find<HTMLSelectElement>('.qr-channel select'), retry=find<HTMLButtonElement>('[data-retry]');
   let provider:Provider='ne', accounts=Object.fromEntries(providers.map(id=>[id,blank()])) as Accounts, accountKnown=false;
+  let special:CatalogView|undefined;
+  const filter=find<HTMLSelectElement>('.catalog-filter'), webLogout=find<HTMLButtonElement>('[data-web-logout]');
+  const accessFilter=find<HTMLSelectElement>('.catalog-access');
+  accessFilter.value=catalogAccess.read();
+  for(const id of siteIds)filter.add(new Option(siteName(id),id));
+  let extraAccount:{login:boolean;user?:{name:string};verified?:boolean;window?:boolean}|null|undefined;
+  const signingOut=new Set<string>();
+  let latestPlay=0, playingLabel:Text|undefined, privateResults=false;
+  let extraRun=0,webTimer=0;
   let providerChosen=false, openingAccounts=Promise.resolve();
   let active=false, session=0, revision=0, qrRun=0, accountRun=0, timer=0;
   let afterLogin:(()=>void)|undefined;
@@ -59,10 +70,10 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   let searchKind:SearchKind='song';
   const albumPageSize=30;
   let albumSearch:{query:string; offset:number; ids:Set<string>; signal:AbortSignal}|undefined;
-  const endpoint = (op:string, params:Record<string,string>={}) => 'online/'+provider+'/'+op+'?'+new URLSearchParams(params);
+  const endpoint = (op:string, params:Record<string,string>={}, source: string=provider) => 'online/'+source+'/'+op+'?'+new URLSearchParams(params);
 
   function setSearchKind(next:SearchKind) {
-    searchKind=provider==='ne' ? next : 'song';
+    searchKind=!special && provider==='ne' ? next : 'song';
     query.placeholder=searchKind==='album' ? '输入专辑名或歌手' : '输入歌名或歌手';
     query.setAttribute('aria-label',searchKind==='album' ? '专辑或歌手' : '歌曲或歌手');
     for (const tab of kinds.querySelectorAll<HTMLButtonElement>('[data-kind]'))
@@ -72,10 +83,26 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
     const a=accounts[provider];
     account.textContent=names[provider]+' · '+(accountKnown ? (a.login ? ['已登录',a.name].filter(Boolean).join(' · ') : '未登录') : '账号状态待确认');
     login.textContent=a.login ? '退出登录' : '扫码登录';
-    lists.hidden=!a.login;
-    kinds.hidden=provider!=='ne';
+    login.hidden=special==='catalog';
+    login.disabled=signingOut.has(special ?? provider);
+    webLogout.disabled=signingOut.has('kuwo');
+    login.parentElement!.hidden=special==='catalog';
+    daily.hidden=!!special;
+    webLogout.hidden=special!=='kuwo' || !extraAccount?.login;
+    filter.hidden=special!=='catalog';
+    accessFilter.hidden=special!=='catalog';
+    lists.hidden=special ? special!=='kgs' || !extraAccount?.login : !a.login;
+    if(special==='kuwo' || special==='kgs'){
+      const name=special==='kuwo'?'酷我音乐':'酷狗音乐标准版';
+      const state=extraAccount===null?'无法确认账号状态':!extraAccount?'正在确认账号':extraAccount.login?(special==='kuwo'&&!extraAccount.verified?'已保存官网会话':'已登录'):'未登录';
+      account.textContent=[name,state,extraAccount?.user?.name].filter(Boolean).join(' · ');
+      login.disabled ||= extraAccount===undefined;
+      login.textContent=extraAccount===null?'重试':special==='kuwo'?(extraAccount?.login?'打开酷我账号':'官网登录'):extraAccount?.login?'退出登录':'扫码登录';
+    }
+    for(const tab of root.querySelectorAll<HTMLButtonElement>('[data-catalog]'))tab.setAttribute('aria-pressed',String(tab.dataset.catalog===special));
+    kinds.hidden=!!special || provider!=='ne';
     setSearchKind(searchKind);
-    for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-provider]')) tab.setAttribute('aria-pressed',String(tab.dataset.provider===provider));
+    for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-provider]')) tab.setAttribute('aria-pressed',String(!special && tab.dataset.provider===provider));
   }
   async function readAccounts(chooseDefault=false) {
     const n=++accountRun;
@@ -119,8 +146,8 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
     importForm.hidden=false;importName.value=heading.slice(0,64);importName.focus();importName.select();
   });
   tools.insertBefore(importList,zone.parentElement);importList.hidden=true;
-  function share(name:string,rows:Track[]) {
-    composeShare({group:{name,tracks:rows.map(t=>({provider,id:t.id,title:t.title,artist:t.artists.join(' / '),album:t.album,ms:Math.round(t.ms),albumId:t.albumId,audioId:t.audioId}))}});
+  function share(name:string,rows:Track[],source:Provider=provider) {
+    composeShare({group:{name,tracks:rows.map(t=>({provider:source,id:t.id,title:t.title,artist:t.artists.join(' / '),album:t.album,ms:Math.round(t.ms),albumId:t.albumId,audioId:t.audioId}))}});
   }
   const shareList=button('分享歌单',()=>share(heading,songs));
   tools.insertBefore(shareList,zone.parentElement);shareList.hidden=true;
@@ -148,6 +175,7 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   zone.add(new Option('在线收听',''));
   function resetResults() {
     fetching?.abort(); ++revision;
+    playingLabel=undefined;privateResults=false;
     albumSearch=undefined;more.disabled=false;
     results.replaceChildren(); songs=[]; shown=0; detail=false; heading='';
     daily.setAttribute('aria-pressed','false');
@@ -155,33 +183,50 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   }
   function selectProvider(next:Provider) {
     providerChosen=true;
-    if(next!==provider){provider=next;resetResults();query.value='';}
+    if(next!==provider || special){special=undefined;++extraRun;clearTimeout(webTimer);provider=next;resetResults();query.value='';}
     paintAccount();
   }
-  async function write(track:Track, play:boolean, row:HTMLElement) {
+  function playCatalog(track:CatalogTrack,row:HTMLElement){
+    if(track.playKey)void write({id:track.playKey,title:track.title,artists:[track.artist]},true,row,'catalog',!!track.freeSource);
+  }
+  async function write(track:Pick<Track,'id'|'title'|'artists'>, play:boolean, row:HTMLElement, source:Provider|'catalog'=provider, guest=false) {
     const destination=zone.selectedOptions[0];
     if (!destination || destination.disabled) {
       status.textContent='请先选择可用的目标分区。';
       zone.focus();
       return;
     }
-    const n=revision, source=provider, target=destination.textContent;
+    const n=revision, target=destination.textContent;
+    const playNumber=play ? ++latestPlay : 0;
     const access=row.querySelector<HTMLElement>('.online-access')!;
+    if(source==='catalog')access.replaceChildren();
     const controls=row.querySelectorAll<HTMLButtonElement>('button:not(.online-song-comment)');
     controls.forEach(b=>b.disabled=true);
-    status.textContent=play ? '正在连接音频…' : '正在加入分区…';
+    const feedback=document.createTextNode(play ? '正在连接音频…' : '正在加入分区…');
+    status.replaceChildren(feedback);
     try {
-      const response=await bridgeFetch(endpoint(play?'play':'add',{id:track.id,zone:zone.value}),{method:'POST'});
+      const response=await bridgeFetch(endpoint(play?'play':'add',{id:track.id,zone:zone.value},source),{method:'POST'});
       changed();
-      if (n===revision) {
-        status.textContent=play ? '正在播放「'+track.title+'」。' : '「'+track.title+'」已在「'+target+'」。';
-        if(play)access.textContent=playbackSource(response,names[source])+' · 正在播放完整版';
+      if (n===revision && (!play || playNumber===latestPlay)) {
+        feedback.data=play ? '正在播放「'+track.title+'」。' : '「'+track.title+'」已在「'+target+'」。';
+        if(play){
+          playingLabel?.remove();
+          playingLabel=document.createTextNode(playbackSource(response,names[source] || '音乐盒')+' · 正在播放完整版');
+          access.replaceChildren(playingLabel);
+        }
       }
     } catch (error) {
-      if(n!==revision)return;
+      if(n!==revision || (play && playNumber!==latestPlay))return;
+      if(source==='catalog'){
+        const unavailable=error instanceof BridgeError && error.status===422;
+        const reason=guest && (unavailable || error instanceof BridgeError && [401,403,428].includes(error.status))
+          ?'该版本目前无法免登录完整播放，请重新搜索可用音源。'
+          : unavailable?'暂未找到可播放的同一版本，可在「更多」中打开原页。':playbackError(error,message(error));
+        feedback.data=reason;access.textContent=reason;return;
+      }
       const verify=error instanceof BridgeError && error.status===428;
-      if(!play || !(error instanceof BridgeError) || (!verify && error.status!==422)){status.textContent=play?playbackError(error,message(error)):message(error);return;}
-      status.textContent=playbackError(error,message(error));
+      feedback.data=play?playbackError(error,message(error)):message(error);
+      if(!play || !(error instanceof BridgeError) || (!verify && error.status!==422))return;
       if(verify){
         access.replaceChildren();
         if(accountKnown && !accounts.kg.login) access.append(button('扫码登录酷狗',()=>{
@@ -205,27 +250,35 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
     }
     finally { controls.forEach(b=>b.disabled=false); }
   }
-  function nextPage() {
-    const batch=document.createDocumentFragment();
-    for (const track of songs.slice(shown,shown+30)) {
+  function nativeRow(track:Track,provider:Provider,free?:CatalogTrack){
       const row=document.createElement('div'), text=document.createElement('div'), title=document.createElement('strong'), meta=document.createElement('span');
       row.className='online-song'; title.textContent=track.title;
-      meta.textContent=[track.artists.join(' / '),track.album,track.ms?clock(track.ms/1000):'',names[provider],track.vip?'会员或付费曲目':''].filter(Boolean).join(' · ');
+      meta.textContent=[track.artists.join(' / '),track.album,track.ms?clock(track.ms/1000):'',names[provider],free?freeLabel(free,provider):track.vip?'会员或付费曲目':''].filter(Boolean).join(' · ');
       const access=document.createElement('span');access.className='online-access';
       text.append(title,meta,access);
-      const play=button('播放',()=>void write(track,true,row)), add=button('加入',()=>void write(track,false,row));
+      const select=(play:boolean)=>free?.playKey
+        ?void write({...track,id:free.playKey},play,row,'catalog',true)
+        :void write(track,play,row,provider);
+      const play=button('播放',()=>select(true)), add=button('加入',()=>select(false));
       play.setAttribute('aria-label','播放 '+track.title); add.setAttribute('aria-label','将 '+track.title+' 加入所选分区');
-      row.append(text,play,add,button('分享',()=>share(track.title,[track])));
+      const moreActions=document.createElement('details'), menuLabel=document.createElement('summary');
+      moreActions.className='song-actions';menuLabel.textContent='更多';
+      menuLabel.setAttribute('aria-label',track.title+' 的更多操作');
+      moreActions.append(menuLabel,add,button('分享',()=>share(track.title,[track],provider)));
+      row.append(text,play,moreActions);
       if (canBrowseComments(provider,track.id)) {
         const source={provider,id:track.id,title:track.title,artist:track.artists.join(' / ')};
         const comments=button('评论',()=>openSongComments(source,comments));
         comments.className='online-song-comment';
         comments.setAttribute('aria-label','查看 '+track.title+' 的评论');
         comments.setAttribute('aria-haspopup','dialog');
-        row.append(comments);
+        moreActions.append(comments);
       }
-      batch.append(row);
-    }
+      return row;
+  }
+  function nextPage() {
+    const batch=document.createDocumentFragment();
+    for(const track of songs.slice(shown,shown+30))batch.append(nativeRow(track,provider));
     shown=Math.min(shown+30,songs.length); results.append(batch); more.hidden=shown>=songs.length;
   }
   async function nextAlbumPage() {
@@ -270,7 +323,25 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   }
   async function read(op:'search'|'daily'|'lists'|'list', value='', title='') {
     resetResults();
+    privateResults=op!=='search';
     const n=revision;
+    if(special){
+      fetching=new AbortController();
+      if(op==='search')await searchGuest(special,filter.value,value,fetching.signal,{
+        status,results,nativeRow,playCatalog,freeOnly:special==='catalog' && accessFilter.value==='free',openKuwo:id=>void openKuwo(id),
+        showZone:()=>{tools.hidden=zone.parentElement!.hidden=false;},
+      });
+      else if(special==='kgs' && (op==='lists'||op==='list')){
+        try{
+          const data=await (await bridgeFetch(endpoint(op,op==='list'?{id:value}:{},'kgs'),{signal:fetching.signal})).json();
+          if(n!==revision)return;
+          status.textContent=op==='list'?title:'我的歌单 · '+data.length;
+          if(op==='lists')for(const list of data as Playlist[])results.append(button(list.title+' · '+list.count+' 首',()=>void read('list',list.id,list.title)));
+          else {results.append(button('返回歌单',()=>void read('lists')));for(const song of data as CatalogTrack[])results.append(catalogRow(song,'kgs',()=>{},playCatalog));}
+        }catch(error){if(n===revision)status.textContent=message(error);}
+      }
+      return;
+    }
     detail=op==='list';
     back.hidden=!detail; tools.hidden=!detail; zone.parentElement!.hidden=true;
     if (op==='daily') {
@@ -324,10 +395,10 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   async function startQR() {
     stopQR(); const n=qrRun;
     retry.disabled=true; qrStatus.textContent='正在获取二维码…';
-    const source=provider;
-    const scanner=provider==='qq'?channel.selectedOptions[0].text:names[provider]+' App';
+    const source=special==='kgs'?'kgs':provider;
+    const scanner=source==='kgs'?'酷狗音乐标准版 App':provider==='qq'?channel.selectedOptions[0].text:names[provider]+' App';
     try {
-      const r=await bridgeFetch(endpoint('qr',provider==='qq'?{channel:channel.value}:{}),{method:'POST'});
+      const r=await bridgeFetch(endpoint('qr',source==='qq'?{channel:channel.value}:{},source),{method:'POST'});
       const data=await r.json() as {image:string;token:string};
       if (n!==qrRun || !dialog.open) return;
       qrImage.src=data.image; qrImage.hidden=false; retry.disabled=false;
@@ -335,13 +406,15 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
       async function poll() {
         if (n!==qrRun || !dialog.open) return;
         if (!document.hidden) try {
-          const r=await bridgeFetch(endpoint('check',{token:data.token}),{method:'POST'});
+          const r=await bridgeFetch(endpoint('check',{token:data.token},source),{method:'POST'});
           const {state}=await r.json();
           if (n!==qrRun || !dialog.open) return;
           if (state==='ok') {
             const resume=afterLogin;
             const intent=revision;
-            dialog.close(); await readAccounts();
+            dialog.close();
+            if(source==='kgs'){await readExtraAccount();if(active && intent===revision && special==='kgs' && extraAccount?.login)void read('lists');return;}
+            await readAccounts();
             if (active && intent===revision && provider===source && accounts[source].login) {
               if(resume) resume();
               else void read(daily.getAttribute('aria-pressed')==='true' ? 'daily' : 'lists');
@@ -361,22 +434,69 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
   retry.onclick=()=>void startQR(); channel.onchange=()=>void startQR();
   function openLogin(resume?:()=>void) {
     afterLogin=resume;
-    find('#qr-title').textContent=names[provider]+'扫码登录';
-    find('.qr-channel').hidden=provider!=='qq';
+    find('#qr-title').textContent=(special==='kgs'?'酷狗音乐标准版':names[provider])+'扫码登录';
+    find('.qr-channel').hidden=!!special || provider!=='qq';
     dialog.showModal(); void startQR();
   }
+  async function readExtraAccount(poll=false) {
+    const selected=special;
+    if(selected!=='kgs' && selected!=='kuwo')return;
+    const run=++extraRun;
+    clearTimeout(webTimer);
+    try{
+      const data=await (await bridgeFetch(endpoint('account',{},selected))).json();
+      if(!active || run!==extraRun || special!==selected)return;
+      extraAccount=data;
+      if(poll && data.window)webTimer=window.setTimeout(()=>void readExtraAccount(true),2000);
+    }catch{if(run!==extraRun || !active)return;extraAccount=null;}
+    paintAccount();
+  }
+  async function openKuwo(id=''){
+    const n=revision;
+    try{
+      await bridgeFetch(endpoint('open',id?{id}:{},'kuwo'),{method:'POST'});
+      if(n===revision && special==='kuwo')await readExtraAccount(true);
+    }catch{if(n===revision)status.textContent='未能打开酷我官网窗口，请确认已安装 Microsoft Edge 后重试。';}
+  }
+  function selectCatalog(next:CatalogView){
+    resetResults();stopQR();clearTimeout(webTimer);++extraRun;
+    special=next;providerChosen=true;extraAccount=undefined;paintAccount();void readExtraAccount(true);
+  }
+  for(const tab of root.querySelectorAll<HTMLButtonElement>('[data-catalog]'))tab.onclick=()=>selectCatalog(tab.dataset.catalog as CatalogView);
+  filter.onchange=()=>{if(query.value.trim())search.requestSubmit();};
+  accessFilter.onchange=()=>catalogAccess.set(accessFilter.value);
+  catalogAccess.listen(()=>{
+    accessFilter.value=catalogAccess.read();
+    if(!active || special!=='catalog')return;
+    if(query.value.trim())search.requestSubmit();else resetResults();
+  });
+  async function logout(selected:Provider|'kgs'|'kuwo'){
+    if(signingOut.has(selected))return;
+    const n=revision;
+    const visible=()=>active && (special ?? provider)===selected;
+    signingOut.add(selected);paintAccount();
+    try {
+      await bridgeFetch(endpoint('logout',{},selected),{method:'POST'});
+      if(selected!=='kgs' && selected!=='kuwo')accounts[selected]=blank();
+      if(visible()){
+        if(privateResults || albumSearch)resetResults();
+        if(selected==='kuwo' || selected==='kgs')await readExtraAccount();
+      }
+    } catch (error) { if(visible() && n===revision)status.textContent=message(error); }
+    finally { signingOut.delete(selected);if(active)paintAccount(); }
+  }
+  webLogout.onclick=()=>void logout('kuwo');
   login.onclick=async ()=>{
     providerChosen=true;
-    if (!accounts[provider].login) {
-      openLogin(); return;
+    if((special==='kgs' || special==='kuwo') && extraAccount===null){
+      extraAccount=undefined;paintAccount();await readExtraAccount(true);return;
     }
-    const selected=provider; login.disabled=true;
-    try {
-      await bridgeFetch(endpoint('logout'),{method:'POST'});
-      accounts[selected]=blank();
-      if (provider===selected) { resetResults(); paintAccount(); }
-    } catch (error) { if (provider===selected) status.textContent=message(error); }
-    finally { login.disabled=false; }
+    if(special==='kuwo'){await openKuwo();return;}
+    if(special==='kgs'){
+      if(extraAccount?.login)await logout('kgs');else openLogin();
+      return;
+    }
+    if(accounts[provider].login)await logout(provider);else openLogin();
   };
   for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-provider]')) tab.onclick=()=>{
     const next=tab.dataset.provider as Provider;
@@ -416,6 +536,10 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
       active=true;++session;
       const params=new URLSearchParams(location.search),requested=params.get('provider');
       if(providers.includes(requested as Provider))selectProvider(requested as Provider);
+      else if(requested==='kgs' || requested==='kuwo' || requested==='catalog')selectCatalog(requested);
+      else if(!providerChosen && !params.get('browse'))selectCatalog('catalog');
+      else if(special && params.get('browse'))selectProvider(provider);
+      else if(special)void readExtraAccount(true);
       openingAccounts=readAccounts(true);
       const dailyLink=params.get('browse')==='daily';
       setSearchKind(params.get('browse')==='album' ? 'album' : 'song');
@@ -429,6 +553,7 @@ export function mountOnlineSources(root:HTMLElement, changed:()=>void) {
         void zonesReady.then(()=>{if(n===revision)void openDaily();});
       }
     },
-    close() { active=false; ++session; ++accountRun; resetResults(); stopQR(); if (dialog.open) dialog.close(); },
+    close() { active=false; ++extraRun;clearTimeout(webTimer); ++session; ++accountRun; resetResults(); stopQR(); if (dialog.open) dialog.close(); },
   };
 }
+

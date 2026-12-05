@@ -1,15 +1,25 @@
-import { bridgeFetch, BridgeError } from './foobar';
+import { bridgeFetch, BridgeError, type DesktopTrack } from './foobar';
+import {mountCaptionSearch} from './caption-search';
 import { LyricPlayback } from './current-lyric';
 import {saveSetting,setting,translationKey,type SourceMode} from './lyric-settings';
 import {CaptionWindow} from './caption-window';
 
-export function mountCaptionSheet(lyrics:LyricPlayback, seek:(time:number)=>void) {
+export function mountCaptionSheet(lyrics:LyricPlayback, seek:(time:number)=>void, track:()=>DesktopTrack|null|undefined) {
   const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
   const sheet=byId('caption-sheet');
   const source=byId<HTMLSelectElement>('caption-source'), translation=byId<HTMLButtonElement>('caption-translate');
   const status=byId('caption-status'), viewport=byId('caption-lines'), follow=byId<HTMLButtonElement>('caption-follow');
   const attach=byId<HTMLButtonElement>('caption-import'), file=byId<HTMLInputElement>('caption-file'), retry=byId<HTMLButtonElement>('caption-retry');
   const encodingField=byId('caption-encoding-field'), encoding=byId<HTMLSelectElement>('caption-encoding');
+  const reset=byId<HTMLButtonElement>('caption-reset'), search=byId<HTMLButtonElement>('caption-search');
+  const picker=mountCaptionSearch(lyrics,track,search);
+  const gallery=document.getElementById('gallery-lyrics');
+  for(const area of [sheet,gallery,document.querySelector('.bar-lyric')]) {
+    area?.addEventListener('contextmenu',event=>{
+      if(!lyrics.id || (event.target instanceof Element && event.target.closest('input,select,summary')))return;
+      event.preventDefault();picker.open();
+    });
+  }
   let failedImportTrack='';
   let held=false, timer=0, uploadTrack='', uploading=false;
   let visible=false,inView=false,parent:Element|null=null;
@@ -37,6 +47,7 @@ export function mountCaptionSheet(lyrics:LyricPlayback, seek:(time:number)=>void
   }
   function showTranslation() {
     sheet.dataset.translation=translate?'on':'off';
+    if(gallery)gallery.dataset.translation=sheet.dataset.translation;
     translation.setAttribute('aria-pressed',String(translate));
   }
   function clearRows() {
@@ -50,19 +61,26 @@ export function mountCaptionSheet(lyrics:LyricPlayback, seek:(time:number)=>void
     const {kind,source:label,lines}=lyrics.state;
     encodingField.hidden=!lyrics.state.localEncoding && (!lyrics.id || lyrics.id!==failedImportTrack);
     encoding.value=lyrics.encoding;
-    const messages={idle:'播放一首歌后显示字幕',loading:'正在读取歌词…',error:'未能读取歌词，请重试',missing:'暂无歌词，可导入这首歌的 LRC 文件',instrumental:'纯音乐 · 无人声字幕',plain:'文本歌词 · 无时间轴',synced:'同步歌词'};
+    const messages={idle:'播放一首歌后显示字幕',loading:'正在读取歌词…',error:'未能读取歌词，请重试',missing:'暂无歌词，可在歌词选项中搜索或导入 LRC',instrumental:'纯音乐 · 无人声字幕',plain:'文本歌词 · 无时间轴',synced:'同步歌词'};
     const encodingMessages:Record<string,string>={
       unknown:'无法读取本地歌词，请选择 LRC 编码。',
       ambiguous:'本地歌词有多种可能的编码，请选择 LRC 编码。',
     };
     const message=encodingMessages[lyrics.state.localEncoding || ''] || messages[kind];
-    status.textContent=[label,message].filter(Boolean).join(' · ');
+    status.textContent=[lyrics.state.selected?'手选版本':'',label,message].filter(Boolean).join(' · ');
+    reset.hidden=!lyrics.state.selected;source.disabled=Boolean(lyrics.state.selected);search.disabled=!lyrics.id;
     retry.hidden=kind!=='error'; attach.disabled=!lyrics.id || uploading;
     translation.hidden=!lines.some(line=>line.translation);
     viewport.hidden=!lines.length;
   }
 
   source.onchange=()=>lyrics.setSource(source.value as SourceMode);
+  reset.onclick=async()=>{
+    const id=lyrics.id;reset.disabled=true;
+    try {await bridgeFetch('captions-reset?'+new URLSearchParams({id}),{method:'POST'});lyrics.choiceChanged(id);}
+    catch {if(lyrics.id===id)status.textContent='未能取消手选版本，请重试。';}
+    finally {reset.disabled=false;}
+  };
   encoding.onchange=()=>lyrics.setEncoding(encoding.value);
   function updateTranslation() {showTranslation(); list.reflow(true); if (!held) center();}
   translation.onclick=()=>{
@@ -70,8 +88,8 @@ export function mountCaptionSheet(lyrics:LyricPlayback, seek:(time:number)=>void
     updateTranslation();
   };
   window.addEventListener('storage',event=>{
-    if (event.key===translationKey) {
-      translate=setting(event.key)!=='off'; updateTranslation();
+    if (event.key===translationKey || event.key===null) {
+      translate=setting(translationKey)!=='off'; updateTranslation();
     }
   });
   follow.onclick=resume; retry.onclick=()=>lyrics.reload();
@@ -110,7 +128,7 @@ export function mountCaptionSheet(lyrics:LyricPlayback, seek:(time:number)=>void
       }
     } finally { uploading=false; attach.disabled=!lyrics.id; }
   };
-  lyrics.onDocument=()=>queueMicrotask(sync);
+  lyrics.onDocument=()=>{picker.trackChanged();queueMicrotask(sync);};
   lyrics.onLine=sync;
   new ResizeObserver(() => {
     if (active()) {

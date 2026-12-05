@@ -28,7 +28,7 @@
 .song-comments button {
   min-height:40px;
   border:1px solid var(--field-rule,#939a9d);
-  padding:6px 12px;
+  padding:6px 12px;border-radius:10px;
   background:transparent;
   color:inherit;
   white-space:nowrap;
@@ -43,7 +43,7 @@
   margin:0 24px;
   border-bottom:1px solid var(--field-rule,#939a9d);
 }
-.song-comments-sort button {border:0;border-bottom:2px solid transparent;padding-inline:2px}
+.song-comments-sort button {border:0;border-bottom:2px solid transparent;padding-inline:2px;border-radius:0}
 .song-comments-sort [aria-pressed=true] {color:var(--field-accent,#921b2c);border-bottom-color:currentColor;font-weight:700}
 .song-comments-scroll {
   min-height:0;
@@ -71,7 +71,7 @@
 .song-comments-more {margin-top:12px}
 .song-comments [hidden] {display:none}
 @media(max-width:650px) {
-  .song-comments {inset:auto 0 0;width:100%;height:min(80dvh,680px)}
+  .song-comments {inset:auto 8px max(8px,env(safe-area-inset-bottom));width:calc(100% - 16px);height:min(80dvh,680px)}
   .song-comments > header {padding:16px 16px 6px}
   .song-comments-sort {margin-inline:16px}
   .song-comments-scroll {padding-inline:16px}
