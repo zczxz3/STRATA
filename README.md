@@ -32,19 +32,19 @@ STRATA 是一款基于 foobar2000 的 Windows 便携音乐播放器。把专辑�
 
 ## 界面预览
 
-以下画面来自 preview.2 的实际界面，使用演示曲库、歌词与电平输入。
+以下三张截图均取自 STRATA 实际播放星落落oi《One Last Kiss（大肥鱼版）》时的界面。切换到盒架和画廊后，可以继续看同一首歌的同步歌词。
 
 **播放器与实时电平**　封面为亮场背景取色，当前歌词随播放高亮。下方的柱形记录最近的输出强弱，最新读数在右侧。
 
-![亮场播放器中的唱片、同步歌词和展开的实时电平柱状图](docs/screenshots/player.webp)
+![播放《One Last Kiss（大肥鱼版）》时的亮场播放器、同步歌词和实时电平](docs/screenshots/player.webp)
 
 **专辑盒架**　选中一张唱片即可查看曲目；静置后仍能看到封面和盒架细节。
 
-![3D 盒架中选中的专辑与右侧曲目](docs/screenshots/album-rack.webp)
+![盒架中选中的《大肥鱼翻唱》，右侧为正在播放的曲目](docs/screenshots/album-rack.webp)
 
 **专辑画廊**　播放时可以继续翻看封面，上方保留当前歌曲的歌词。
 
-![同一首歌播放时浏览画廊中的专辑封面](docs/screenshots/gallery.webp)
+![画廊中选中《大肥鱼翻唱》的封面，上方显示正在播放的歌词](docs/screenshots/gallery.webp)
 
 ## 编译
 
