@@ -32,6 +32,19 @@ html[data-page=player] .page-nav-bar::before {
 .music-deck .album-bay {grid-area:album;align-self:center;display:grid;place-items:center;padding-inline:3%}
 .music-deck .album-sleeve {width:min(100%,44vh,430px);display:block}
 .music-deck .sleeve-print,.sheet-disc {position:relative;aspect-ratio:1;display:grid;place-items:center;padding:0;background:var(--vinyl-face);border-radius:50%;border:1px solid #43474a;box-shadow:0 20px 38px -14px #0009}
+/* The soft grooves sit below the rotating label. Only this face crossfades on focus. */
+.music-deck .record-soft-focus {
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:var(--vinyl-face);filter:blur(clamp(2px,.25vw,4px));clip-path:circle(closest-side);
+  opacity:var(--record-softness,1);
+}
+.music-deck .album-sleeve:focus-visible .record-soft-focus {opacity:0}
+@media (hover:hover) and (pointer:fine) {
+  .music-deck .album-sleeve:hover .record-soft-focus {opacity:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .music-deck .record-soft-focus {transition:opacity .16s ease-out}
+}
 .music-deck .sleeve-print::after,.sheet-disc::after {content:'';position:absolute;inset:auto;left:50%;top:50%;width:3%;height:3%;background:#141718;border:1px solid #ffffff42;border-radius:50%;translate:-50% -50%;pointer-events:none}
 .music-deck .sleeve-insert,.sheet-disc [data-sheet-art] {width:48%;height:48%;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#995b46}
 .music-deck .sleeve-insert:empty::before {display:none}
@@ -46,10 +59,7 @@ html[data-page=player] .page-nav-bar::before {
 .music-deck .track-rail {height:34px;border-block-color:var(--field-rule)}
 .music-deck .monitor-panels {display:flex;flex-direction:column-reverse;gap:18px}
 .music-deck .monitor-panels>div {border-color:var(--field-rule)}
-.music-deck #spectrum-display {grid-template-columns:auto minmax(0,1fr)}
-.music-deck .scope {height:clamp(48px,7.2vh,90px)}
-.music-deck .scope-label {letter-spacing:.02em}
-.music-deck .spectrum-title,.music-deck #player-captions h2 {font-size:15px;font-weight:600}
+.music-deck #player-captions h2 {font-size:15px;font-weight:600}
 .music-deck #player-captions #caption-lines {max-height:clamp(120px,22vh,270px)}
 .music-deck .controls {grid-area:controls;border-top:1px solid var(--field-rule);padding-top:14px;
   display:grid;grid-template:"console level" auto/minmax(0,1fr) minmax(140px,220px);align-items:center;gap:24px}

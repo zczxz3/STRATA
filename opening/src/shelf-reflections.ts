@@ -8,7 +8,8 @@ const byteLength = mipSizes.reduce((sum, size) => sum + size * size * 6 * 4 * 2,
 const gzipLength = 634410;
 const cubeCRC32 = 0xdbdf8c1d;
 
-export async function readStudioReflections(): Promise<Uint16Array | undefined> {
+let studioFile:Promise<Blob | undefined> | undefined;
+async function fetchStudioFile() {
   try {
     const response = await fetch(studioUrl, { signal: AbortSignal.timeout(3000) });
     if (!response.ok) return;
@@ -18,10 +19,26 @@ export async function readStudioReflections(): Promise<Uint16Array | undefined> 
     // independently checks the compressed payload against that trailer.
     const trailer = new DataView(await gzip.slice(-8).arrayBuffer());
     if (trailer.getUint32(0, true) !== cubeCRC32 || trailer.getUint32(4, true) !== byteLength) return;
+    return gzip;
+  } catch { /* Retry a missing or interrupted asset on the next visit. */ }
+}
+
+export function preloadStudioFile() {
+  return studioFile ??= fetchStudioFile().then(file=>{
+    if (!file) studioFile=undefined;
+    return file;
+  });
+}
+
+export async function readStudioReflections(): Promise<Uint16Array | undefined> {
+  try {
+    const gzip=await preloadStudioFile();
+    if (!gzip) return;
     const stream = gzip.stream().pipeThrough(new DecompressionStream('gzip'));
     const buffer = await new Response(stream).arrayBuffer();
     if (buffer.byteLength === byteLength) return new Uint16Array(buffer);
   } catch { /* The rack can generate its studio lighting locally. */ }
+  studioFile=undefined;
 }
 
 export function studioCube(pixels: Uint16Array) {

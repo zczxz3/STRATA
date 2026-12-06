@@ -1,6 +1,5 @@
 import { mountPlaybackBar } from './playback-bar';
 import { FoobarSession, type DesktopState } from './foobar';
-import { waveformFor } from './track-waveform';
 
 export function mountTerminalPlayback(root:HTMLElement, connected:()=>void, disconnected:()=>void) {
   const find=<T extends HTMLElement=HTMLElement>(selector:string)=>root.querySelector<T>(selector)!;
@@ -17,14 +16,11 @@ export function mountTerminalPlayback(root:HTMLElement, connected:()=>void, disc
   function syncClock(){clearTimeout(timer);tick();}
   function update(state:DesktopState) {
     bar.update(state);
-    const waveform=waveformFor(state.track,state.duration);
-    if(!state.track?.online)waveform?.prepareAhead(state.playback==='playing');
     const value=state.track?[state.track.title,state.track.artist].filter(Boolean).join(' · '):'播放待机';
     if(sourceTrack.textContent!==value)sourceTrack.textContent=value;
     syncClock();
   }
   function clear() {
-    waveformFor(null,0);
     session?.close();session=undefined;clearTimeout(timer);
     bar.update();sourceTrack.textContent='—';
   }

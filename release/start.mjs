@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { createReadStream, mkdirSync, openSync, closeSync, statSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { extname, join, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { staticFiles } from './opening/serve-dist.mjs';
 import { setupPlayer } from './setup-player.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -17,31 +18,7 @@ const entry = origin + '/interactive.html?desktop=1';
 const healthPath = '/__strata-portable';
 // A launcher updated in place must not reopen a server running the legacy bridge.
 const releaseId = createHash('sha256').update('isolated-player-v1\0' + root.toLowerCase()).digest('hex');
-const mime = {
-  '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
-  '.woff':'font/woff', '.woff2':'font/woff2', '.jpg':'image/jpeg', '.png':'image/png', '.webp':'image/webp',
-  '.svg':'image/svg+xml', '.wav':'audio/wav', '.flac':'audio/flac', '.txt':'text/plain; charset=utf-8', '.gz':'application/gzip',
-};
-
-function serveFile(req, res) {
-  if (!['GET','HEAD'].includes(req.method)) return res.writeHead(405).end();
-  let pathname;
-  try { pathname = decodeURIComponent(new URL(req.url, origin).pathname); }
-  catch { return res.writeHead(400).end(); }
-  const path = resolve(assets, '.' + (pathname === '/' ? '/index.html' : pathname));
-  const type = mime[extname(path)];
-  if (!path.startsWith(assets + sep) || !type) return res.writeHead(404).end();
-  let info;
-  try { info = statSync(path, {throwIfNoEntry:false}); }
-  catch { return res.writeHead(404).end(); }
-  if (!info?.isFile()) return res.writeHead(404).end();
-  res.writeHead(200, {'Content-Type':type, 'Content-Length':info.size, 'X-Content-Type-Options':'nosniff'});
-  if (req.method === 'HEAD') return res.end();
-  const stream = createReadStream(path);
-  res.on('close', () => stream.destroy());
-  stream.on('error', () => res.destroy());
-  stream.pipe(res);
-}
+const serveFile = staticFiles(assets);
 
 async function serve() {
   // The desktop voice and encrypted account storage use Windows PowerShell.

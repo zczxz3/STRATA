@@ -76,7 +76,7 @@ html[data-screen=shelf] #song-library:is(.has-rack,.has-flat) {
   .gallery-preview {inset:44% 4% 3%}
 }
 @media(prefers-reduced-motion:reduce){.gallery-sleeves .flat-case,.gallery-plane {transition:none}.flat-case:hover .gallery-plane{translate:none}}
-.solid-room { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.solid-room, .rack-still { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .solid-shelf .shelf-layout { --sleeve-clear:radial-gradient(ellipse var(--sleeve-radius,45% 60%) at var(--sleeve-focus,34% 51%),transparent 98%,#000a 135%,#000 175%); }
 .solid-shelf #case-stage::after { mask-image:var(--sleeve-clear); }
 .solid-shelf .shelf-layout::after { mask-image:linear-gradient(180deg,#000e,#0008 15%,transparent 31%,transparent 76%,#000e),var(--sleeve-clear); mask-composite:intersect; }

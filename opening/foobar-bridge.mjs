@@ -18,11 +18,12 @@ import { createDesktopLyrics } from './desktop-lyrics.mjs';
 import { createDesktopPlayerActions, fadeFrame, playbackOrders } from './desktop-player-actions.mjs';
 import { createCrossfade, prepareCrossfadePreset } from './foobar-crossfade.mjs';
 import { ensureCrossfadeComponent } from './foobar-crossfade-setup.mjs';
+import { createPlaybackMeter } from './playback-meter.mjs';
 
 const root = beefwebApi + 'player';
 const methods = {
   health:'GET', state:'GET', connect:'POST', control:'POST', audio:'GET', artwork:'GET', 'opening-voice':'POST',
-  crossfade:'GET', 'crossfade-set':'POST',
+  crossfade:'GET', 'crossfade-set':'POST', 'playback-meter':'GET',
   lyrics:'GET', captions:'GET', 'captions-import':'POST',
   'captions-search':'GET', 'captions-preview':'GET', 'captions-select':'POST', 'captions-reset':'POST',
   'desktop-lyrics':'GET', 'desktop-lyrics-set':'POST', 'desktop-lyrics-watch':'GET',
@@ -246,7 +247,7 @@ export function desktopPlayerActions(runtime) {
   return createDesktopPlayerActions({player,command,trackId:p=>trackOf(p)?.id,fadeSettings,runtime});
 }
 
-async function handle(req, res, next, runtime, sources, desktop) {
+async function handle(req, res, next, runtime, sources, desktop, meter) {
   const media = req.url?.startsWith(streamPrefix);
   if (!media && !req.url?.startsWith(apiPrefix)) return next();
   const host = req.headers.host || '';
@@ -261,6 +262,7 @@ async function handle(req, res, next, runtime, sources, desktop) {
     if (action.startsWith('online/')) return await sources(req, res, url, action);
     if (!Object.hasOwn(methods,action)) return res.writeHead(404).end();
     if (req.method!==methods[action]) return res.writeHead(405,{Allow:methods[action]}).end();
+    if (action==='playback-meter') return meter.subscribe(res);
     if (action.startsWith('desktop-lyrics')) return await desktop.request(action,req,res,url);
     if (action==='opening-voice') return playDesktopNarration(res, url.searchParams.get('offset'));
     if (action==='health') return res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({service:'strata-foobar'}));
@@ -298,6 +300,7 @@ async function handle(req, res, next, runtime, sources, desktop) {
 }
 
 function configure(server) {
+  const meter = createPlaybackMeter(executable);
   const runtime = onlineRuntime();
   const sources = onlineSources(runtime);
   const desktop = createDesktopLyrics({
@@ -313,8 +316,8 @@ function configure(server) {
       return findCaptions(runtime,current,p,columns.length,preferences.source,preferences.encodings[current.id] || 'auto');
     },
   });
-  server.httpServer?.once('close', () => { desktop.dispose(); runtime.close(); });
-  server.middlewares.use((req, res, next) => handle(req, res, next, runtime, sources, desktop));
+  server.httpServer?.once('close', () => { meter.dispose(); desktop.dispose(); runtime.close(); });
+  server.middlewares.use((req, res, next) => handle(req, res, next, runtime, sources, desktop, meter));
 }
 export const foobarBridge = {
   name: 'local-foobar2000',

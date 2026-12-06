@@ -15,7 +15,7 @@
     <div class="desk">
         <div class="album-bay">
           <a id="player-album" class="album-sleeve" href="./library.html" aria-label="浏览音乐目录 / Browse music library">
-            <span class="sleeve-print" aria-hidden="true"><span class="sleeve-insert"></span></span>
+            <span class="sleeve-print" aria-hidden="true"><span class="record-soft-focus"></span><span class="sleeve-insert"></span></span>
             <span class="sleeve-caption"><span class="sleeve-label">专辑 <span lang="en">/ Album</span></span><span aria-hidden="true">↗</span></span>
             <span id="sleeve-title">选择歌曲</span>
           </a>
@@ -40,7 +40,6 @@
               <svg viewBox="0 0 640 36" preserveAspectRatio="none"><path id="desktop-peaks"/></svg>
               <i></i>
             </div>
-            <span id="waveform-status" role="status"></span>
             <input type="range" id="seek-track" min="0" max="1" step="0.1" value="0" aria-label="播放进度" disabled />
           </div>
         </div>
@@ -89,24 +88,11 @@
         </div>
       </aside>
       <div class="monitor-panels">
-        <details class="spectrum-disclosure"><summary>频谱分析</summary>
-        <div id="spectrum-display">
-          <h2 class="spectrum-title">频谱</h2>
-          <div class="scope-label"><span class="signal-dot"></span><span id="trace-mode">等待桌面播放</span>
-            <button type="button" id="spectrum-retry" hidden>重试频谱</button>
-            <span class="spectrum-key"><i></i>平均能量<i class="peak-key"></i>峰值</span>
+        <details class="meter-disclosure"><summary>播放电平</summary>
+          <div class="meter-display">
+            <div class="meter-history" role="meter" aria-label="播放输出峰值，最新采样在右侧" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" aria-valuetext="等候播放"></div>
+            <span class="meter-reading">等候播放</span>
           </div>
-          <div class="scope" role="img" aria-label="双层音乐频谱，从左到右为低频到高频。黑色实线显示平均能量，红色虚线显示峰值。">
-            <svg viewBox="0 0 1000 240" preserveAspectRatio="none" fill="none" aria-hidden="true">
-              <path class="scope-guides" d="M0 18H940 M0 120H940"/>
-              <path class="axis" d="M0 222H940"/>
-              <path id="wave-peak" d="M0 222H940"/>
-              <path id="wave-trace" d="M0 222H940"/>
-            </svg>
-            <div class="amplitude"><span>0 dBFS</span><span>−40</span><span>−80</span></div>
-            <div class="frequencies"><span>40 Hz</span><span>200</span><span>1k</span><span>4k</span><span>16 kHz</span></div>
-          </div>
-        </div>
         </details>
         <div id="player-captions"></div>
       </div>
@@ -115,7 +101,6 @@
       <span id="source-format" lang="en" hidden></span>
       <button id="retry-desktop" type="button" hidden><span class="action-label"><span>重连 foobar2000</span><small lang="en">Reconnect</small></span></button>
     </footer>
-    <div class="deck-lens" aria-hidden="true"></div>
   </main>
   <div id="library-playback" hidden></div>
   <div id="library-workspace">

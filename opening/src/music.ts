@@ -1,11 +1,10 @@
-import { musicSpectrum } from './music-spectrum';
-import { attachMusicFocus } from './music-focus';
+import { mountPlaybackMeter } from './playback-meter';
 import './music.css';
 import { setButtonLabel } from './button-label';
 import { albumInfo, loadAlbumArt } from './album-art';
 import { coverPalette } from './cover-palette';
-import { bridgeFetch, BridgeError, clock, FoobarSession, type DesktopState, type DesktopTrack } from './foobar';
-import { waveformFor } from './track-waveform';
+import { bridgeFetch, clock, FoobarSession, type DesktopState, type DesktopTrack } from './foobar';
+import { cachedWaveform } from './track-waveform';
 import { mountPlaybackBar } from './playback-bar';
 import { mountShelfPlayer } from './shelf-player';
 import { mountPlaybackOrder } from './playback-order';
@@ -29,18 +28,9 @@ comments.onclick=()=>{
   const track=session?.state?.track;
   if (track) openSongComments({...track.online,title:track.title,artist:track.artist},comments);
 };
-const trace = document.querySelector<SVGPathElement>('#wave-trace')!;
-const peakTrace = document.querySelector<SVGPathElement>('#wave-peak')!;
-const traceMode = byId('trace-mode');
-const spectrumRetry = byId<HTMLButtonElement>('spectrum-retry');
 const deck=document.querySelector<HTMLElement>('.music-deck')!;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let lastDraw = -Infinity;
+const updateMeter = mountPlaybackMeter(document.querySelector<HTMLDetailsElement>('.meter-disclosure')!, deck);
 let lastTimeline = -Infinity;
-let spectrumVisible: boolean|undefined;
-let viewportReady = false;
-let viewportTimer = 0;
-let lastShape: {energy:string;peak:string} | undefined;
 let scrubPointer: number | null = null;
 let scrubTime = 0;
 let scrubFrame = 0;
@@ -50,14 +40,8 @@ const desktopRail = byId('desktop-rail');
 const elapsedTime = byId('elapsed');
 const totalTime = byId('duration');
 let session: FoobarSession | undefined;
-let desktopSpectrum: ReturnType<typeof musicSpectrum> | undefined;
 let desktopTrackId: string | undefined;
-let deckWaveform: ReturnType<typeof waveformFor>;
-type Waveform=NonNullable<typeof deckWaveform>;
-let spectrumRead:{waveform:Waveform;manual:boolean}|undefined;
-let nextSpectrumRead=0;
 const peaks = byId('desktop-peaks');
-const waveformStatus = byId('waveform-status');
 const sleeve = byId<HTMLAnchorElement>('player-album');
 const sleeveInsert = sleeve.querySelector<HTMLElement>('.sleeve-insert')!;
 let trackRequest: AbortController | undefined;
@@ -91,20 +75,7 @@ function showDuration(seconds: number) {
   elapsedTime.dataset.duration = label;
 }
 
-function paintTrace(time: number, reset: boolean) {
-  if (!desktopSpectrum || deck.hidden || !spectrumVisible) return;
-  const paused = session?.state?.playback !== 'playing';
-  const overview = paused && time === 0 && scrubPointer === null;
-  const mode = overview ? '整曲频谱' : paused ? '暂停频谱' : '实时频谱';
-  if (traceMode.textContent !== mode) traceMode.textContent = mode;
-  const shape = overview ? desktopSpectrum.preview : desktopSpectrum.frame(time, reset);
-  if (lastShape === shape) return;
-  lastShape = shape;
-  trace.setAttribute('d', shape.energy);
-  peakTrace.setAttribute('d', shape.peak);
-}
-
-function paintTime(time: number, force = false, resetSpectrum = false) {
+function paintTime(time: number, force = false) {
   if (!session?.state || document.hidden) return;
   if (scrubPointer !== null) time = scrubTime;
   const now = performance.now();
@@ -123,10 +94,6 @@ function paintTime(time: number, force = false, resetSpectrum = false) {
       const progress = (duration() ? 100 * time / duration() : 0) + '%';
       if (desktopRail.style.getPropertyValue('--progress') !== progress) desktopRail.style.setProperty('--progress',progress);
     }
-  }
-  if (!deck.hidden && (force || now - lastDraw >= (reduced.matches ? 250 : 48))) {
-    paintTrace(time, resetSpectrum);
-    lastDraw = now;
   }
 }
 
@@ -147,7 +114,7 @@ function setPosition(time: number) {
   if (session?.state) session.command('seek', time);
 }
 // The same range remains keyboard-operable. Capture the pointer across the
-// whole waveform so playback updates cannot pull it back during a drag.
+// whole timeline so playback updates cannot pull it back during a drag.
 function stopScrubbing() {
   if (scrubFrame) cancelAnimationFrame(scrubFrame);
   scrubFrame = 0;
@@ -161,7 +128,7 @@ function positionAt(event: PointerEvent) {
 }
 function applyScrub() {
   scrubFrame = 0;
-  if (session?.state && scrubPointer !== null) paintTime(scrubTime, true, true);
+  if (session?.state && scrubPointer !== null) paintTime(scrubTime, true);
   else setPosition(scrubTime);
 }
 seek.addEventListener('pointerdown', event => {
@@ -210,13 +177,8 @@ function renderVolume(level: number, muted: boolean) {
   setButtonLabel(mute, silent ? '取消静音' : '静音', silent ? 'Unmute' : 'Mute');
   document.getElementById('speaker-waves')!.setAttribute('d', silent ? 'm21 12 7 8m0-8-7 8' : 'M20 11q5 5 0 10m4-14q9 9 0 18');
 }
-reduced.addEventListener('change', () => paintTime(position(), true));
-
 function clearDesktopTrack() {
   trackRequest?.abort();
-  cancelSpectrumRead();
-  desktopSpectrum = undefined;
-  lastShape = undefined;
   peaks.removeAttribute('d');
   sleeveInsert.replaceChildren();
   deck.style.removeProperty('--record-tone');
@@ -231,19 +193,9 @@ function updateSleeve(track: DesktopTrack | null) {
   sleeve.href = collectionUrl(sleeve.dataset.collection).href;
   sleeve.setAttribute('aria-label', album ? '浏览专辑 / Open album · ' + title : '浏览音乐目录 / Browse music library');
 }
-function cancelSpectrumRead() {
-  spectrumRead?.waveform.cancelRead();
-  spectrumRead=undefined;
-  nextSpectrumRead=0;
-}
-function changeDesktopTrack(track: DesktopTrack | null, waveform=waveformFor(track,duration())) {
+function changeDesktopTrack(track: DesktopTrack | null) {
   stopScrubbing();
   clearDesktopTrack();
-  spectrumRetry.hidden = true;
-  trace.setAttribute('d', 'M0 222H940');
-  peakTrace.setAttribute('d', 'M0 222H940');
-  traceMode.textContent = track ? '当前音源无可用频谱' : '等待桌面播放';
-  waveformStatus.textContent = track ? '当前音源无波形' : '';
   if (!track) return;
   const { signal } = trackRequest = new AbortController();
   void loadAlbumArt('artwork?id=' + track.id, track.bundled, signal).then(image => {
@@ -256,115 +208,34 @@ function changeDesktopTrack(track: DesktopTrack | null, waveform=waveformFor(tra
       }
     }
   });
-  if (!waveform) return;
-  if (waveform.path) peaks.setAttribute('d',waveform.path);
-  waveformStatus.textContent = '';
+  const cached = cachedWaveform(track, duration());
+  if (cached) peaks.setAttribute('d', cached);
 }
-async function readSpectrum(waveform:Waveform,online:boolean,manual=false) {
-  if(desktopSpectrum || document.hidden || deck.hidden)return;
-  if(!manual && spectrumRead?.manual)return;
-  const playing=session?.state?.playback==='playing';
-  if(!manual && spectrumVisible===undefined)return;
-  if(!manual && spectrumVisible && playing && waveform.withinAutoBudget && !waveform.decoded && !viewportReady)return;
-  if(!manual && (!spectrumVisible || (!waveform.decoded && (!playing || !waveform.withinAutoBudget)))) {
-    // Finish an inherited local read for the visible timeline while the spectrum is folded.
-    if(spectrumRead)cancelSpectrumRead();
-    waveform.cancelRead(!spectrumVisible && playing && waveform.withinAutoBudget);
-    if(waveform.path && !peaks.hasAttribute('d'))peaks.setAttribute('d',waveform.path);
-    if(nextSpectrumRead!==Infinity && traceMode.textContent!=='按需读取频谱')offerSpectrumRead();
-    return;
-  }
-  if(spectrumRead && !manual)return;
-  if(!manual && performance.now()<nextSpectrumRead)return;
-  if(spectrumRead)cancelSpectrumRead();
-  const read=spectrumRead={waveform,manual};
-  const cachedOnly=online && !manual;
-  if(!cachedOnly)spectrumRetry.hidden=true;
-  waveformStatus.textContent = waveform.path || cachedOnly ? '' : '正在读取波形…';
-  traceMode.textContent = cachedOnly?'等候播放缓冲':'正在分析音轨…';
-  try {
-    const buffer = await waveform.load(cachedOnly,manual);
-    if(spectrumRead!==read)return;
-    if(!buffer) {
-      if(!waveform.withinAutoBudget) {
-        offerSpectrumRead();
-        return;
-      }
-      nextSpectrumRead=performance.now()+5000;
-      spectrumRetry.textContent='立即读取频谱';
-      spectrumRetry.hidden=false;
-      return;
-    }
-    spectrumRetry.hidden=true;
-    peaks.setAttribute('d',waveform.path);
-    waveformStatus.textContent = '';
-    desktopSpectrum = musicSpectrum(buffer);
-    paintTime(position(), true, true);
-  } catch (error) {
-    if(spectrumRead!==read)return;
-    nextSpectrumRead=Infinity;
-    const oversized = error instanceof BridgeError && error.status === 413;
-    if (!waveform.path) waveformStatus.textContent = oversized ? '音轨过大，无法生成波形' : '波形读取失败';
-    traceMode.textContent = oversized ? '音轨过大，无法分析' : '频谱读取失败';
-    spectrumRetry.textContent='重试频谱';
-    spectrumRetry.hidden = oversized;
-  } finally {if(spectrumRead===read)spectrumRead=undefined;}
-}
-function offerSpectrumRead() {
-  traceMode.textContent='按需读取频谱';
-  waveformStatus.textContent='';
-  spectrumRetry.textContent='读取频谱';
-  spectrumRetry.hidden=false;
-}
-spectrumRetry.onclick = () => {if(deckWaveform)void readSpectrum(deckWaveform,!!session?.state?.track?.online,true);};
 function scheduleClock() {
   if (document.hidden || session?.state?.playback !== 'playing') {
     clearTimeout(desktopTimer);
     desktopTimer=0;
   } else if (!desktopTimer) {
-    const liveSpectrum=desktopSpectrum && !deck.hidden && spectrumVisible && !reduced.matches;
     desktopTimer=window.setTimeout(()=>{
       desktopTimer=0;
       paintTime(position());
       scheduleClock();
-    },liveSpectrum ? 50 : 100);
+    },100);
   }
 }
-const spectrumViewport=new IntersectionObserver(([entry])=>{
-  clearTimeout(viewportTimer);
-  viewportReady=false;
-  spectrumVisible=entry.isIntersecting;
-  const sync=()=>{if(!deck.hidden && deckWaveform)void readSpectrum(deckWaveform,!!session?.state?.track?.online);};
-  if (spectrumVisible) {
-    // Scrolling past the graph or the initial font/layout shift need no full audio download.
-    viewportTimer=window.setTimeout(()=>{viewportReady=true;sync();},200);
-    paintTime(position(),true);
-  } else sync();
-});
-const spectrumDisplay=byId('spectrum-display');
 function syncDeckTrack(track:DesktopTrack|null) {
-  const id=track?.id || '';
-  const waveform=waveformFor(track,duration());
-  if(deck.hidden) {
-    if(desktopTrackId!==undefined && (desktopTrackId!==id || deckWaveform!==waveform)) {
-      desktopTrackId=undefined;deckWaveform=undefined;clearDesktopTrack();
+  const id = track?.id || '';
+  if (deck.hidden) {
+    if (desktopTrackId !== undefined && desktopTrackId !== id) {
+      desktopTrackId = undefined;
+      clearDesktopTrack();
     }
-    if(spectrumRead)cancelSpectrumRead();
-    if(!track?.online)waveform?.prepareAhead(session?.state?.playback==='playing');
-  } else {
-    if(desktopTrackId!==id || deckWaveform!==waveform) {
-      desktopTrackId=id;deckWaveform=waveform;changeDesktopTrack(track,waveform);
-    }
-    if(waveform)void readSpectrum(waveform,!!track?.online);
+  } else if (desktopTrackId !== id) {
+    desktopTrackId = id;
+    changeDesktopTrack(track);
   }
 }
-document.addEventListener('visibilitychange',()=>{
-  if (document.hidden) {
-    cancelSpectrumRead();
-    scheduleClock();
-  }
-  // FoobarSession refreshes on return. The native player may have paused or changed tracks.
-});
+document.addEventListener('visibilitychange', () => { if (document.hidden) scheduleClock(); });
 function renderDesktop(state: DesktopState) {
   if (document.hidden) return;
   const { track, playback } = state;
@@ -377,6 +248,7 @@ function renderDesktop(state: DesktopState) {
   desktopRail.hidden = false;
   byId('source-format').hidden = false;
   volume.disabled = mute.disabled = false;
+  updateMeter(state);
   syncDeckTrack(track);
   const fields = {
     'track-title': track?.title || 'foobar2000',
@@ -397,6 +269,7 @@ function renderDesktop(state: DesktopState) {
   scheduleClock();
 }
 function disconnected() {
+  updateMeter();
   comments.hidden=true;
   bar.update();
   shelfPlayer.update();
@@ -440,7 +313,6 @@ function connectDesktop(): Promise<void> {
 }
 
 retry.addEventListener('click', () => void connectDesktop().catch(() => {}));
-attachMusicFocus(document.querySelector<HTMLElement>('.music-deck')!);
 const library = mountLibrary({
   connect: connectDesktop,
   async readState() {
@@ -452,11 +324,7 @@ const library = mountLibrary({
   beginPlayback: shelfPlayer.beginPlayback,
   pendingSong: shelfPlayer.pendingSong,
   showBar(visible) {
-    clearTimeout(viewportTimer);
-    viewportReady=false;
-    spectrumVisible=undefined;
-    spectrumViewport.unobserve(spectrumDisplay);
-    if(!visible)spectrumViewport.observe(spectrumDisplay);
+    updateMeter(visible ? undefined : session?.state);
     desktopCrossfade.available(!visible && !!session?.state);
     if(!visible)shelfPlayer.close();
     bar.setVisible(visible);

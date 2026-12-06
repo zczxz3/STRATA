@@ -1,4 +1,5 @@
-import { fork, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { createMusicHelper } from './music-helper.mjs';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -165,60 +166,10 @@ export function ensureOnlineDependencies(){
   return installation;
 }
 
-// Each Vite server owns its helper. Native playlists store only one per-track capability
-// on the stable STRATA address. The private port and its administrative key may rotate.
-function musicHelper(profile) {
-  let pending, child, closed = false;
-  function ready() {
-    if (closed) throw Error('Server closed');
-    if (!pending) pending = (async () => {
-      await ensureOnlineDependencies();
-      if (closed) throw Error('Server closed');
-      const key = randomBytes(32).toString('hex');
-      // Prefer the working IPv4 route for dual-stack music hosts. IPv6-only
-      // hosts are still reachable and the desktop process keeps its DNS order.
-      const proc = fork(join(directory, 'bridge.js'), ['--data', profile, '--port', '0'], {
-        cwd:directory, execArgv:['--dns-result-order=ipv4first'], env:{...process.env, STRATA_CHILD_KEY:key},
-        stdio:['ignore','ignore','ignore','ipc'], windowsHide:true
-      });
-      child = proc;
-      return await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => proc.kill(), 20000);
-        proc.once('message', message => { clearTimeout(timer); resolve({ port: message.port, key }); });
-        proc.once('error', reject);
-        proc.once('exit', () => { clearTimeout(timer); if (child === proc) { child = undefined; pending = undefined; } reject(Error('Online helper exited')); });
-      });
-    })().catch(error => { pending = undefined; throw error; });
-    return pending;
-  }
-  async function url(path, params = {}) {
-    if (typeof path!=='string' || !path.startsWith('/') || path.startsWith('//') || /[?#\\]/.test(path))
-      throw Error('Expected an online bridge path. Pass query parameters separately.');
-    const {port, key} = await ready();
-    // The helper owns the origin; an adapter supplies only the path and query.
-    const endpoint = new URL('http://127.0.0.1:' + port);
-    endpoint.pathname = path;
-    endpoint.search = new URLSearchParams({ ...params, k: key });
-    return endpoint;
-  }
-  async function json(path, params, lookupSignal) {
-    const signal = lookupSignal
-      ? AbortSignal.any([lookupSignal, AbortSignal.timeout(6500)])
-      : AbortSignal.timeout(90000);
-    const response = await fetch(await url(path, params), { redirect: 'error', signal });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw Object.assign(Error('Music service unavailable'), {status:response.status});
-    }
-    return response.json();
-  }
-  return {url,json,close(){closed=true;child?.kill();}};
-}
-
 export function onlineRuntime() {
-  const account=musicHelper(data);
+  const account=createMusicHelper(data, directory, ensureOnlineDependencies);
   // Only search and audio requests can reach this profile. QR sessions live in the account helper.
-  const anonymous=musicHelper(join(data,'anonymous-playback'));
+  const anonymous=createMusicHelper(join(data,'anonymous-playback'), directory, ensureOnlineDependencies);
   const sources=createPlaybackSources(account.json, join(data,'opened-streams'));
   const catalogAudio=createCatalogAudio();
   const buffered=createPlaybackBuffer();
@@ -228,10 +179,12 @@ export function onlineRuntime() {
   async function guestAvailable(track,signal){
     if(publicAudioId(track.provider,track.id))return catalogAudio.checkPublic(track,signal);
     if(!validId(track.provider,track.id))return false;
-    const endpoint=await anonymous.url('/'+track.provider+'/play/'+track.id,streamParams(track));
-    const deadline=AbortSignal.timeout(6500);
-    const head=await fetch(endpoint,{method:'HEAD',redirect:'manual',signal:signal?AbortSignal.any([deadline,signal]):deadline});
-    return head.status===200 && /^audio\//.test(head.headers.get('content-type')) && Number(head.headers.get('content-length'))>0;
+    return anonymous.using(async url => {
+      const endpoint=url('/'+track.provider+'/play/'+track.id,streamParams(track));
+      const deadline=AbortSignal.timeout(6500);
+      const head=await fetch(endpoint,{method:'HEAD',redirect:'manual',signal:signal?AbortSignal.any([deadline,signal]):deadline});
+      return head.status===200 && /^audio\//.test(head.headers.get('content-type')) && Number(head.headers.get('content-length'))>0;
+    });
   }
   const playback={...sources,
     async prepare(track,signal){
@@ -257,10 +210,9 @@ export function onlineRuntime() {
       const cancel = () => abort.abort();
       res.once('close', cancel);
       const timer = setTimeout(cancel, 60000);
-      async function openStream(source, signal) {
+      async function openStream(url, source, signal) {
         const params = {title:source.title,artist:source.artist,album:source.album,...streamParams(source)};
-        const helper=record.guest ? anonymous : account;
-        const endpoint = await helper.url('/' + source.provider + '/play/' + source.id, params);
+        const endpoint = url('/' + source.provider + '/play/' + source.id, params);
         if (analysis) endpoint.searchParams.set('analysis','1');
         // Bound the wait for headers separately from the lifetime of the song.
         const connecting = new AbortController();
@@ -285,11 +237,12 @@ export function onlineRuntime() {
           signal.removeEventListener('abort',stopConnecting);
         }
       }
-      try {
+      async function relay(url) {
+        abort.signal.throwIfAborted();
         const options={range:analysis ? undefined : req.headers.range, analysis:!!analysis, signal:abort.signal,method:req.method};
         const upstream = publicAudioId(record.provider,record.id)
           ? await catalogAudio.open(record,options)
-          : record.guest ? await openStream(record,abort.signal) : await playback.open(record,openStream,options);
+          : record.guest ? await openStream(url,record,abort.signal) : await playback.open(record,(source,signal)=>openStream(url,source,signal),options);
         if (analysis) {
           if (!upstream.ok || !upstream.body) { await upstream.body?.cancel(); return res.writeHead(upstream.status===428 ? 428 : 502).end(); }
           const length = upstream.headers.get('content-length');
@@ -318,6 +271,10 @@ export function onlineRuntime() {
         }
         else if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res);
         else res.end();
+      }
+      try {
+        if (publicAudioId(record.provider,record.id)) await relay();
+        else await (record.guest ? anonymous : account).using(relay);
       } finally { clearTimeout(timer); res.off('close', cancel); }
     },
   };

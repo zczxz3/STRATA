@@ -23,6 +23,7 @@ import { desktopSong, locator, readCatalog, zoneTracks, type Catalog, type Libra
 export { locator } from './catalog';
 interface Album extends ShelfAlbum { tracks:LibrarySong[]; libraryTracks?:LibrarySong[] }
 interface LibraryColumn extends ShelfColumn { albums:Album[] }
+const rackRetentionMs=8_000;
 function findAlbum(albums:Album[], key?:string) {
   const exact=albums.find(a=>a.key===key);
   if (exact || !key?.startsWith('album.')) return exact;
@@ -229,7 +230,41 @@ export function mountLibrary(player: Player) {
   let solid:SolidShelf|undefined, triedSolid=false;
   let loadSolid:Promise<((stage:HTMLElement)=>SolidShelf|undefined)|undefined>|undefined;
   let rackIntent=0;
+  let releaseTimer:number|undefined;
+  let galleryAssetsQueued=false;
+  function preloadGalleryRackAssets() {
+    if (galleryAssetsQueued || !window.requestIdleCallback) return;
+    galleryAssetsQueued=true;
+    window.requestIdleCallback(()=>{
+      if (view.hidden || flatPanel.hidden) {galleryAssetsQueued=false;return;}
+      // Only the module and compressed studio map. Browsing never creates a
+      // WebGL context until the user chooses (or points to) the rack.
+      void import('./solid-shelf').then(module=>module.preloadStudioFile()).catch(()=>{galleryAssetsQueued=false;});
+    });
+  }
+  function cancelRackRelease() {
+    window.clearTimeout(releaseTimer);
+    releaseTimer=undefined;
+  }
+  function releaseRack() {
+    cancelRackRelease();
+    if (!solid) return;
+    solid.dispose();
+    solid=undefined;
+    triedSolid=false;
+    view.classList.remove('solid-shelf');
+  }
+  function scheduleRackRelease() {
+    if (!solid || releaseTimer!==undefined) return;
+    releaseTimer=window.setTimeout(releaseRack,rackRetentionMs);
+  }
+  function hideRack() {
+    shelf.hide();
+    solid?.pause();
+    scheduleRackRelease();
+  }
   function prepareRack(ready:()=>void, stillWanted?:()=>boolean) {
+    cancelRackRelease();
     if (triedSolid) {ready();return;}
     const intent=++rackIntent;
     const loading=loadSolid??=import('./solid-shelf').then(module=>module.prepareSolidShelf()).catch(()=>undefined);
@@ -243,8 +278,12 @@ export function mountLibrary(player: Player) {
     });
   }
   function showRack(step?:{axis:'row'|'column';delta:number}) {
-    const motionStep=triedSolid ? step : undefined;
-    prepareRack(()=>shelf.show(columns,columnIndex(),rowIndex(),inspected(),motionStep));
+    if (document.hidden) return;
+    const first=!triedSolid;
+    prepareRack(()=>{
+      if (first && !inspected()) solid?.prepareRestingRack(restingPose());
+      shelf.show(columns,columnIndex(),rowIndex(),inspected(),first ? undefined : step);
+    },()=>!document.hidden && !view.hidden && !rackPanel.hidden);
   }
   const shelf = mountShelf(stage, selectPosition, move, toggleInspect, key => {
     const album = albums.find(a => a.key === key);
@@ -273,10 +312,8 @@ export function mountLibrary(player: Player) {
     const intent=++destinationIntent;
     if (!flat && !flatPanel.hidden) {
       trigger.focus({preventScroll:true});
-      prepareRack(async ()=>{
-        const layoutIntent=rackIntent;
-        await solid?.prepareRestingRack(restingPose());
-        if (intent!==destinationIntent || layoutIntent!==rackIntent || view.hidden) return;
+      prepareRack(()=>{
+        solid?.prepareRestingRack(restingPose(),flatShelf.visibleCovers());
         // Keep the gallery visible until show() can draw at the final rack size.
         shelf.freeze();
         applyShelfMode(flat,url,trigger);
@@ -296,10 +333,34 @@ export function mountLibrary(player: Player) {
     showDirectory();
     if (!flat) workspace.scrollTop=rackScroll;
   }
-  window.addEventListener('pagehide',e=>{++rackIntent;if(!e.persisted){shelf.dispose();solid?.dispose();}});
+  window.addEventListener('pagehide',e=>{
+    ++rackIntent;
+    if (e.persisted) shelf.hide(); else shelf.dispose();
+    releaseRack();
+  });
   window.addEventListener('pageshow',event=>{ if (event.persisted) route(); });
+  document.addEventListener('visibilitychange',()=>{
+    if (view.hidden || rackPanel.hidden || !columns.length) return;
+    if (document.hidden) {
+      shelf.freeze();
+      scheduleRackRelease();
+    } else showRack();
+  });
   flatMode.onclick = () => {settings.close();setShelfMode(true);};
   rackMode.onclick = () => {settings.close();setShelfMode(false);};
+  function anticipateRack() {
+    if (view.hidden || flatPanel.hidden || !columns.length || solid || loadSolid) return;
+    // Pointer and keyboard intent give the driver a head start. The normal
+    // hidden-rack timeout also retires a preview that is never opened.
+    prepareRack(()=>{
+      solid?.prepareRestingRack(restingPose(),flatShelf.visibleCovers());
+      scheduleRackRelease();
+    },()=>!flatPanel.hidden);
+  }
+  for (const button of [viewSwitch,rackMode]) {
+    button.addEventListener('pointerenter',anticipateRack);
+    button.addEventListener('focus',anticipateRack);
+  }
   viewSwitch.onclick = () => setShelfMode(flatMode.getAttribute('aria-pressed')!=='true',viewSwitch);
   function duration(secs: number) {
     const n = Math.floor(secs);
@@ -399,12 +460,12 @@ export function mountLibrary(player: Player) {
     view.classList.toggle('has-flat', flat);
     if (hasBoxes) el('library-title').textContent=flat?'专辑画廊':lastZone?'分区音乐库':'专辑架';
     if (!flat) flatShelf.hide();
-    if (!rack) shelf.hide();
-    if (!rack) solid?.pause();
+    if (!rack) hideRack();
     if (hasBoxes) {
       el('empty-directory').hidden = true;
       if (flat) {
         flatShelf.show(columns, columnIndex(), rowIndex(), inspected());
+        preloadGalleryRackAssets();
         albumSongs.replaceChildren();
         if (album) {
           renderSongs(album, album.tracks, flatShelf.list);
@@ -571,7 +632,7 @@ export function mountLibrary(player: Player) {
         void refresh();
       } else showDirectory();
     } else {
-      ++revision; ++rackIntent; shelf.hide(); flatShelf.hide(); solid?.pause();
+      ++revision; ++rackIntent; hideRack(); flatShelf.hide();
       document.title = el('track-title').textContent + ' · STRATA 音乐播放器';
       if (changed) el('track-title').focus({preventScroll:true});
     }

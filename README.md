@@ -1,31 +1,50 @@
 # STRATA 音乐终端
 
-STRATA 是一款基于 foobar2000 的 Windows 音乐播放器。可以按专辑或音乐分区浏览曲库，在完整播放器里看频谱和同步歌词，也可以用置顶的桌面歌词窗切歌、拖动进度或调节音量。
+STRATA 是一款基于 foobar2000 的 Windows 便携音乐播放器。把专辑放进 3D 盒架，在画廊里边听边逛，或打开播放器看同步歌词与实时电平。曲库、音源与桌面歌词都由同一个播放进度驱动。
 
 ## 下载与启动
 
-[下载 Windows x64 预览版 v0.2.0-preview.1](https://github.com/zczxz3/STRATA/releases/download/v0.2.0-preview.1/STRATA-v0.2.0-preview.1-Windows-x64.zip) · [稳定版 v0.1.0](https://github.com/zczxz3/STRATA/releases/tag/v0.1.0) · [所有版本](https://github.com/zczxz3/STRATA/releases)
+[下载 Windows x64 完整包 · v0.2.0-preview.2](https://github.com/zczxz3/STRATA/releases/download/v0.2.0-preview.2/STRATA-v0.2.0-preview.2-Windows-x64.zip) · [从 preview.1 增量更新](https://github.com/zczxz3/STRATA/releases/download/v0.2.0-preview.2/STRATA-v0.2.0-preview.2-update-from-preview.1.zip) · [发行说明与校验值](https://github.com/zczxz3/STRATA/releases/tag/v0.2.0-preview.2) · [稳定版 v0.1.0](https://github.com/zczxz3/STRATA/releases/tag/v0.1.0)
 
 1. 将 ZIP 完整解压到有写入权限的文件夹，双击 `Start STRATA.cmd`。便携包自带运行环境，首次启动会在本地准备播放器并打开浏览器。
 2. 首次启动时曲库为空。在「设置 → 专辑」中点「添加本地歌曲」，或去「音源」搜索。勾选免费筛选可以查找经过核验的免登录完整版。
+
+**已安装 preview.1**：暂停播放，完成当前扫码或导入操作，关闭 STRATA 网页。解压增量包，将整个 `STRATA-update` 文件夹放在原有 `Start STRATA.cmd` 旁，双击其中的 `Apply update.cmd`。看到新版就绪后，用原启动脚本重新打开。更新只替换程序文件，原曲库、账号与 foobar2000 配置继续使用。
 
 要从某个分区移出歌曲，打开该分区的编辑窗口，点「移出歌曲」。
 
 如果从压缩包预览中打开了启动脚本，按提示选择原始 Windows ZIP 和存放位置即可。向导会完整解压到新文件夹并启动，已有同名目录时会使用 `STRATA (2)` 等新名称。
 
+## preview.2 更新
+
+- **盒架后台回收显存和内存。** 停止翻动后保留清晰静帧，切到后台约 8 秒后释放 3D 场景。回到盒架时恢复选中的专辑，播放和歌词继续跟随当前曲目。
+- **实时电平按需读取。** 展开「播放电平」即可查看 foobar2000 输出的峰值柱状图。暂停、收起或离开页面时停止采样，浏览器无需再读取整首音频做频谱分析。
+- **在线音源服务按需启动。** 空闲约一分钟后退出辅助进程。正在进行的音频传输和扫码会话会保留所需服务。
+
+### 内存实测
+
+同一台 Windows 机器、同一曲库、播放暂停，比较本轮盒架缓冲优化前后。每个值取 6 次采样的中位数，统计独立无头 Edge 进程树、本地服务及 foobar2000 的私有工作集。后台通过模拟页面隐藏约 10 秒测得，实际占用随曲库、窗口、缩放和浏览器变化。
+
+| 视口与缩放 | 前台盒架静置 · 优化前 → 后 | 后台盒架 · 优化前 → 后 | 后台节省 |
+| --- | ---: | ---: | ---: |
+| 1440 × 900 · 100% | 658.2 → 642.4 MiB | 610.2 → 488.6 MiB | 121.6 MiB |
+| 1536 × 864 · 125% | 709.0 → 713.5 MiB | 658.6 → 492.5 MiB | 166.1 MiB |
+
 ## 界面预览
 
-**播放器**默认使用亮场。播放《One Last Kiss（大肥鱼版）》时，蓝色从唱片一侧渐变到歌词区。右键歌词区可以搜索并选择歌词版本。
+以下画面来自 preview.2 的实际界面，使用演示曲库、歌词与电平输入。
 
-![亮场播放器播放《One Last Kiss（大肥鱼版）》，左侧为黑胶唱片，右侧为当前高亮的同步歌词](docs/screenshots/player.webp)
+**播放器与实时电平**　封面为亮场背景取色，当前歌词随播放高亮。下方的柱形记录最近的输出强弱，最新读数在右侧。
 
-**专辑盒架**可以逐张翻看唱片。选中专辑后，右侧会显示曲目和时长。
+![亮场播放器中的唱片、同步歌词和展开的实时电平柱状图](docs/screenshots/player.webp)
 
-![盒架中选中了《大肥鱼翻唱》，唱片盒从架上抬起，右侧显示专辑曲目](docs/screenshots/album-rack.webp)
+**专辑盒架**　选中一张唱片即可查看曲目；静置后仍能看到封面和盒架细节。
 
-**专辑画廊**可以在播放时横向浏览。切换封面时，画面上方继续显示当前歌曲的歌词。
+![3D 盒架中选中的专辑与右侧曲目](docs/screenshots/album-rack.webp)
 
-![专辑封面在画廊中横向排开，上方显示同步歌词，底部保留播放进度](docs/screenshots/gallery.webp)
+**专辑画廊**　播放时可以继续翻看封面，上方保留当前歌曲的歌词。
+
+![同一首歌播放时浏览画廊中的专辑封面](docs/screenshots/gallery.webp)
 
 ## 编译
 
@@ -36,11 +55,11 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-构建会执行 TypeScript 检查，并把开场、音乐分区和专辑架写入 `dist/`。三个页面共用本地桥接服务，请通过 HTTP 打开。
+构建会执行 TypeScript 检查，并把开场、音乐分区和专辑架写入 `dist/`。Windows 构建会将播放电平读取程序放入 `dist/native/`，随便携版一起分发。三个页面共用本地桥接服务，请通过 HTTP 打开。
 
 运行 `node --test verification/*.test.mjs` 可检查便携目录隔离、桥接请求及两段原版音轨。
 
-可选的播放器焦点检查会用 Microsoft Edge 打开构建结果，比较鼠标移近和移远时同一位置的清晰度。安装 Edge 后，在源码根目录的 PowerShell 中运行以下命令。测试使用模拟曲目，无需启动播放器。
+播放器焦点检查会用 Microsoft Edge 对比三档唱片柔焦下的歌词和控件，并验证鼠标悬停、键盘操作和「减少动态效果」。安装 Edge 后，可在源码根目录的 PowerShell 中运行以下命令。测试使用模拟曲目。
 
 ```powershell
 npm.cmd install --prefix "$env:TEMP\strata-focus-check" playwright-core
@@ -49,6 +68,8 @@ node verification/music-focus.cjs
 ```
 
 默认检查 `dist/`。也可在命令末尾追加已解压便携包的 `app/dist` 路径，包含空格时请加引号。
+
+同一环境下运行 `node verification/spectrum-lifetime.cjs` 可验证播放电平的按需订阅与释放，并检查浏览曲库和切歌时的音频读取。展开播放器的「播放电平」可查看 Windows 报告的 foobar2000 输出峰值。暂停、收起或离开页面后会停止采样。当前输出不支持时会显示提示。
 
 ## 在本机开发和试听
 
@@ -70,7 +91,7 @@ npm.cmd run dev
 | --- | --- |
 | `dist/` | `app/dist/` |
 | `opening/*.mjs` | `app/opening/` |
-| `opening/native/DesktopLyrics.cs` | `app/opening/native/DesktopLyrics.cs` |
+| `opening/native/*.cs` | `app/opening/native/` |
 | `opening/online-runtime/` 的 JS、许可证和锁文件 | `app/opening/online-runtime/` |
 | `release/start.mjs`、`release/setup-player.mjs` | `app/` |
 | `release/Start STRATA.cmd`、`release/使用说明.txt` | 便携目录顶层 |

@@ -647,9 +647,20 @@ for (const table of [routes, ...Object.values(adapters).map(adapter=>adapter.rou
         targets.set(key,handler)
     }
 }
+let activeRequests = 0
+let openResponses = 0
+let qrValidUntil = 0
+process.on('message', msg => {
+    if (!Number.isSafeInteger(msg?.checkIdle) || !process.connected) return
+    const canExit = !activeRequests && !openResponses && !artworkJobs.size && Date.now() >= qrValidUntil && !kuwo?.status().window
+    process.send({ idleTicket:msg.checkIdle, canExit }, () => {})
+})
 const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1'), q = u.searchParams
     if (q.get('k') !== KEY) { res.writeHead(403); res.end(); return }
+    activeRequests++
+    openResponses++
+    res.once('close', () => { openResponses-- })
     try {
         const m = /^\/([^/]+)\/play\/([^/]+)$/.exec(u.pathname)
         if (m && Object.hasOwn(adapters,m[1]) && validId(m[1],m[2])) { await play(m[1], m[2], req, res, q); return }
@@ -660,7 +671,10 @@ const server = http.createServer(async (req, res) => {
             if (id) fn=itemRoutes.get(u.pathname.slice(0,lastSlash))
         }
         if (!fn) { res.writeHead(404); res.end(); return }
-        const body = JSON.stringify(await fn(q, id))
+        const result = await fn(q, id)
+        // The desktop accepts this code for five minutes, even if polling pauses.
+        if (u.pathname.endsWith('/qr') && result?.key) qrValidUntil = Date.now() + 5 * 60_000
+        const body = JSON.stringify(result)
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(body)
     } catch (e) {
         if (res.headersSent) { res.destroy(); return }
@@ -670,7 +684,7 @@ const server = http.createServer(async (req, res) => {
         }
         const msg = e && e.body ? (e.body.message || e.body.msg || JSON.stringify(e.body).slice(0, 200)) : String(e)
         res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: msg }))
-    }
+    } finally { activeRequests-- }
 }).listen(PORT, '127.0.0.1', () => process.send?.({ port: server.address().port }))
 process.on('disconnect', () => process.exit(0))
 

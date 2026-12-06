@@ -6,6 +6,7 @@ import layout from './rhine-room/layout.json';
 import moldingUrl from './rhine-room/inspect-00.webp';
 import { loadShelfArt } from './shelf-art';
 import { readStudioReflections, studioCube } from './shelf-reflections';
+export { preloadStudioFile } from './shelf-reflections';
 import type { ShelfAlbum } from './album-shelf';
 import { printCover, printSleeveInsert, sleeveInsert } from './case-print';
 import { createInspectionSurface, inspectionAngle, inspectionFrame } from './inspection-surface';
@@ -114,7 +115,7 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
   const body=new RoundedBoxGeometry(width,height,depth,3,.057);
   const front=new T.PlaneGeometry(width-.055,height-.055);
   // Printed inserts lie flush in the molded recesses. They have their own UVs
-  // and draw at display resolution, independent of the refraction framebuffer.
+  // and use the main viewport resolution, independent of the refraction framebuffer.
   function insertGeometry(x:number,y:number,w:number,h:number,fold=0) {
     const fw=width-.055,fh=height-.055;
     const sheet=new T.PlaneGeometry(fw*w/925.5,fh*h/722,fold?2:1);
@@ -200,33 +201,48 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
   tabletop.visible=false;scene.add(tabletop);
   const roomPaper=scene.background;
   const inspectionTilt=new T.Quaternion().setFromEuler(new T.Euler(-.055,-.13,inspectionAngle));
-  let rackPlate:T.FramebufferTexture|undefined;
-  const plateMaterial=new T.ShaderMaterial({
-    uniforms:{plate:{value:null}},
-    vertexShader:mat.vertexShader,
-    // The copy contains display-encoded pixels from the same framebuffer.
-    fragmentShader:'uniform sampler2D plate; varying vec2 coord; void main(){gl_FragColor=texture2D(plate,coord);}',
-    depthTest:false,depthWrite:false
-  });
-  const plateScene=new T.Scene(), plateQuad=new T.Mesh(tabletop.geometry,plateMaterial);
-  plateQuad.frustumCulled=false;plateScene.add(plateQuad);
   // Three owns a refraction buffer per camera. Keeping the two sizes on
   // separate cameras avoids reallocating a multisampled framebuffer on landing.
   const movingCamera=camera.clone();
-  // Only the refracted background is downsampled. The shell edges, printed
-  // covers, labels and final resting frame keep the display resolution.
-  const movingRefractionScale=()=>Math.min(.5,640/Math.max(canvas.width,canvas.height));
-  let moving=false,platePose:RoomState|undefined;
+  const canCrop=CSS.supports('object-view-box','inset(0)');
+  let drawWidth=0,drawHeight=0;
+  const movingRefractionScale=()=>Math.min(.5,640/Math.max(drawWidth,drawHeight));
+  let moving=false;
   let rackDrawn=false,programsWarm=false,warming=false,idle=0;
-  let restingCompile:Promise<void>|undefined;
+  let restingProgramsQueued=false;
 
-  function captureRack(view:T.PerspectiveCamera,state:RoomState) {
-    if(!rackPlate || rackPlate.image.width!==canvas.width || rackPlate.image.height!==canvas.height) {
-      rackPlate?.dispose();rackPlate=new T.FramebufferTexture(canvas.width,canvas.height);
-      plateMaterial.uniforms.plate.value=rackPlate;
-    }
-    gl.render(scene,view);gl.copyFramebufferToTexture(rackPlate);
-    platePose=state;rackDrawn=true;
+  let still:HTMLCanvasElement|undefined, restTimer=0;
+  function discardStill() {
+    window.clearTimeout(restTimer);
+    if (!still) return;
+    still.remove();
+    still.width=still.height=1;
+    still=undefined;
+    drawWidth=drawHeight=0;
+  }
+
+  function scheduleBufferRelease() {
+    window.clearTimeout(restTimer);
+    if (!active || moving || !lastRack || (focus!==0 && focus!==1)) return;
+    restTimer=window.setTimeout(()=>{
+      if (!active || disposed || !w || !h || document.hidden || gl.getContext().isContextLost()) return;
+      const image=document.createElement('canvas');
+      image.width=canvas.width; image.height=canvas.height;
+      const ctx=image.getContext('2d',{alpha:false});
+      if (!ctx) return;
+      // The browser may discard the default framebuffer after presenting.
+      // Copy a freshly drawn frame before giving its multisampled attachments back.
+      gl.clear();
+      renderScene();
+      ctx.drawImage(canvas,0,0);
+      image.className='rack-still';
+      image.setAttribute('aria-hidden','true');
+      canvas.after(image);still=image;
+      gl.setDrawingBufferSize(1,1,1);
+      drawWidth=drawHeight=1;
+      // Three resizes its refraction attachment on the next draw for this camera.
+      renderScene();
+    },5000);
   }
 
   function renderScene() {
@@ -234,22 +250,15 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       lighting=shelfLighting();
       roomPaper.set(lighting.floor);fog.color.set(lighting.floor);gl.setClearColor(lighting.floor);
       blank.color.setHex(lighting.rails);stockPrint.color.setHex(lighting.faces);fill.intensity=lighting.fill;
-      platePose=undefined;
     }
     const view=moving?movingCamera.copy(camera,false):camera;
     gl.transmissionResolutionScale=moving ? movingRefractionScale() : 1;
     view.layers.set(0);
-    if(focus>0 && focus<1 && lastRack) {
-      // During inspection the sleeve already composites above the rack. The
-      // camera and neighbours can be reused throughout the return as well.
-      if(!sameRackPose(platePose,lastRack)) captureRack(view,lastRack);
-      else gl.render(plateScene,view);
-    } else if(focus<1) {gl.render(scene,view);rackDrawn=true;}
+    // Render the neighbours directly at the motion viewport's resolution.
+    // Copying the browser framebuffer into a texture can stall the GPU on return.
+    if(focus<1) {gl.render(scene,view);rackDrawn=true;}
     if(!focus) return;
-    const sheet=surface.image(w,h,w<=740 && (h>=w || h>650));
-    if(surfaceVersion!==surface.version) {
-      surfaceMap.image=sheet;surfaceMap.needsUpdate=true;surfaceVersion=surface.version;
-    }
+    prepareTabletop();
     mat.uniforms.amount.value=focus;
     // Composite just the extracted album above the receding rack. At rest only one pass runs.
     view.layers.set(1);tabletop.visible=true;
@@ -259,46 +268,38 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
     tabletop.visible=false;view.layers.set(0);
   }
 
+  function prepareTabletop() {
+    const sheet=surface.image(w,h,w<=740 && (h>=w || h>650));
+    if(surfaceVersion!==surface.version) {
+      surfaceMap.image=sheet;surfaceMap.needsUpdate=true;surfaceVersion=surface.version;
+      gl.initTexture(surfaceMap);
+    }
+  }
+
   function scheduleWarmup() {
-    if(idle || warming || !window.requestIdleCallback || (programsWarm && rackDrawn))return;
+    if(idle || warming || !window.requestIdleCallback || programsWarm)return;
     idle=window.requestIdleCallback(()=>{
       idle=0;
       if(!active || disposed || moving || !lastRack || gl.getContext().isContextLost())return;
-      if(!programsWarm) {
-        // A direct link can start with the rack hidden. Queue the instanced
-        // rail and sleeve programs before the user presses Return.
-        warming=true;
-        void Promise.all([gl.compileAsync(scene,camera),gl.compileAsync(plateScene,camera)]).then(()=>{
-          programsWarm=true;
-        }).catch(()=>{}).finally(()=>{
-          warming=false;
-          if(programsWarm && !disposed && active && !rackDrawn)scheduleWarmup();
-        });
-      } else if(focus===1 && !rackDrawn) {
-        const state=lastRack;
-        // Submit the rack once during idle time. Restore the displayed
-        // inspection in the same callback, before the browser can composite.
-        stock.visible=stockFaces.visible=true;
-        for(const a of actors.values())a.mesh.visible=true;
-        populateStock(state);stockPose=state;stockPicks=undefined;
-        gl.transmissionResolutionScale=movingRefractionScale();
-        captureRack(movingCamera.copy(camera,false),state);
-        stock.visible=stockFaces.visible=false;
-        for(const a of actors.values())a.mesh.visible=a.slotC===focusColumn(state) && a.slotR===focusRow(state);
-        renderScene();
-      }
+      // The inspection backdrop is only needed once a sleeve is opened.
+      // Direct links can open the inspection before the rack has been drawn.
+      warming=true;
+      void gl.compileAsync(scene,camera).then(()=>{
+        programsWarm=true;
+      }).catch(()=>{}).finally(()=>{warming=false;});
     });
   }
 
   function redrawTextures() {
-    platePose=undefined;
     if (!textureFrame && active && !disposed) textureFrame=requestAnimationFrame(()=>{
       textureFrame=0;
-      if (active && !disposed) renderScene();
+      if (!active || disposed) return;
+      if (still && lastRack) paint(lastRack,0);
+      else {renderScene();scheduleBufferRelease();}
     });
   }
   function restored() {
-    restingCompile=undefined;
+    restingProgramsQueued=false;
     rackDrawn=programsWarm=false;
     redrawTextures();scheduleWarmup();
   }
@@ -366,8 +367,8 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       if (old) {print.load.abort();print.load=new AbortController();}
       setCover(print,emptyCover);
       const {signal}=print.load,current=print;
-      const source=image?.naturalWidth ? Promise.resolve(image) : loadShelfArt(album.art,album.bundled,signal);
-      void source.then(cover=>{
+      if (image?.naturalWidth) setCover(print,coverTexture(image));
+      else void loadShelfArt(album.art,album.bundled,signal).then(cover=>{
         if (!signal.aborted && cover) {setCover(current,coverTexture(cover));redrawTextures();}
       }).catch(()=>{ /* Keep the printed sleeve if this cover cannot be drawn. */ });
     }
@@ -390,7 +391,7 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
     }
   }
   let inventory:RoomState|undefined, inventoryFlat:FlatLayout|undefined;
-  function ensure(state:RoomState,flat?:FlatLayout) {
+  function ensure(state:RoomState,flat?:FlatLayout,covers?:Map<ShelfAlbum,HTMLImageElement>) {
     if (inventory?.columns===state.columns && inventory.colAt===state.colAt && inventory.rowAt===state.rowAt &&
         focusColumn(inventory)===focusColumn(state) && focusRow(inventory)===focusRow(state) && inventoryFlat===flat) return;
     inventory=state; inventoryFlat=flat;
@@ -405,7 +406,7 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       if (actor && actor.print.album.key!==album.key) {
         release(actor); actors.delete(key); actor=undefined;
       }
-      const print=updatePrint(album,flat?.origins.get(key)?.tile.image);
+      const print=updatePrint(album,flat?.origins.get(key)?.tile.image ?? covers?.get(album));
       if (actor) return;
       const mesh=new T.Group();
       const coverMesh=new T.Mesh(artworkPlane,print.face),labelMesh=new T.Mesh(labelPlane,print.slip);
@@ -511,9 +512,30 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
   }
   function paint(state:RoomState,t:number,flat?:FlatLayout) {
     active=true;
+    discardStill();
     if(textureFrame){cancelAnimationFrame(textureFrame);textureFrame=0;}
     const sw=stage.clientWidth,sh=stage.clientHeight;
-    if (sw!==w || sh!==h) {w=sw;h=sh;gl.setSize(w,h,false);platePose=stockPose=undefined;}
+    focus=t===0 && !flat ? state.reveal : 0;
+    moving=flat ? t>0 && t<1 : state.inMotion ?? ((state.lift>0 && state.lift<1) || (focus>0 && focus<1));
+    const displayRatio=Math.min(devicePixelRatio,2);
+    // Keep type, hit targets and the camera in CSS pixels. Only the 3D surface
+    // samples fewer pixels in motion; small surfaces retain their full density.
+    const motionRatio=Math.max(displayRatio*.68,Math.sqrt(680_000/Math.max(1,sw*sh)));
+    const ratio=moving && !flat && canCrop ? Math.min(displayRatio,motionRatio) : displayRatio;
+    if (!drawWidth || sw!==w || sh!==h || displayRatio!==gl.getPixelRatio()) {
+      w=sw;h=sh;gl.setDrawingBufferSize(w,h,displayRatio);stockPose=undefined;
+      drawWidth=drawHeight=0;
+    }
+    // Draw into the lower left of the same backing store. Expanding this crop
+    // keeps the projected album in place without reallocating on each landing.
+    const dw=Math.floor(w*ratio),dh=Math.floor(h*ratio);
+    if (dw!==drawWidth || dh!==drawHeight) {
+      drawWidth=dw;drawHeight=dh;
+      gl.setViewport(0,0,dw/displayRatio,dh/displayRatio);
+      if (ratio<displayRatio) canvas.style.setProperty('object-view-box',
+        'inset('+(canvas.height-dh)+'px '+(canvas.width-dw)+'px 0 0)');
+      else canvas.style.removeProperty('object-view-box');
+    }
     const hits:Hit[]=[]; let anchor:Point=[w*.33,h*.4];
     const portrait=w<=740 && (h>=w || h>650);
     if (!w || !h || !state.columns.length) return {hits,anchor,portrait,transfer:undefined};
@@ -536,13 +558,11 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
     camera.position.copy(v(0,0,distance).applyQuaternion(camera.quaternion).add(pivot)); camera.updateMatrixWorld();
     ensure(state,flat);
     const heroKey=id(focusColumn(state),focusRow(state));
-    focus=t===0 && !flat ? state.reveal : 0;
-    moving=flat ? t>0 && t<1 : state.inMotion ?? ((state.lift>0 && state.lift<1) || (focus>0 && focus<1));
     stock.visible=stockFaces.visible=t<.70 && focus<1;
     const orders:PickItem[]=[];
     if (stock.visible) {
       const wash=phase(t,.28,.69);
-      // The inspection tabletop supplies the changing fade over this plate.
+      // The inspection tabletop fades in above the surrounding slots.
       fog.density=mix(.025,.12,wash);
     }
     const ang=tilt*Math.PI/2, sin=Math.sin(ang);
@@ -624,7 +644,7 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       camera.updateMatrixWorld();
     }
     batchRack(heroKey,!flat && focus<1);
-    if(flat) {stockPose=platePose=undefined;}
+    if(flat) {stockPose=undefined;}
     if(stock.visible) {
       const pickable=!flat && !state.reveal;
       if(flat || !sameRackPose(stockPose,state) || (pickable && !stockPicks)) {
@@ -643,7 +663,7 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       gl.setScissor(left,h-base,Math.max(0,right-left),Math.max(0,base-top));gl.setScissorTest(true);
     }
     renderScene();
-    if(!moving && !flat)scheduleWarmup();
+    if(!moving && !flat){scheduleWarmup();scheduleBufferRelease();}
     return {hits,anchor,portrait,transfer:undefined};
   }
   function measure(root:HTMLElement,scroller:HTMLElement) {
@@ -698,16 +718,20 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
     }
   }
   return {
-    prepareRestingRack(state:RoomState) {
-      if (!restingCompile && !rackDrawn) {
-        // Make the resting materials available to the driver while the flat
-        // shelf is still on screen. The first real draw uses the latest pose.
-        restingCompile=Promise.resolve().then(()=>{
-          ensure(state);
-          return gl.compileAsync(scene,camera);
-        }).then(()=>{},()=>{ /* The regular draw can compile these materials. */ });
-      }
-      return restingCompile;
+    prepareRestingRack(state:RoomState,covers?:Map<ShelfAlbum,HTMLImageElement>) {
+      if (disposed || restingProgramsQueued || rackDrawn) return;
+      ensure(state,undefined,covers);
+      // Queue linking before the first draw. Textures and layout can be prepared
+      // while the driver works on variants that the first frame doesn't need.
+      try {
+        gl.compile(scene,camera);
+        gl.initTexture(environment.texture);
+        for (const {slip,face} of prints.values()) {
+          if (slip.map) gl.initTexture(slip.map);
+          if (face.map) gl.initTexture(face.map);
+        }
+      } catch { /* The first draw can initialize any remaining resources on demand. */ }
+      restingProgramsQueued=true;
     },
     draw(_w:number,_h:number,state:RoomState) {lastRack=state;return paint(state,0);},
     travel(state:RoomState,root:HTMLElement,scroll:HTMLElement,out:boolean,view:HTMLElement,done:()=>void) {
@@ -736,12 +760,13 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       }};
     },
     pause() {
+      discardStill();
       if(idle){window.cancelIdleCallback(idle);idle=0;}
       if (active) {
         for (const {face} of prints.values()) if (face.map!==emptyCover) face.map?.dispose();
       }
-      active=false;lastRack=stockPose=platePose=undefined;stockPicks=undefined;
-      rackPlate?.dispose();rackPlate=undefined;plateMaterial.uniforms.plate.value=null;rackDrawn=false;
+      active=false;lastRack=stockPose=undefined;stockPicks=undefined;
+      rackDrawn=false;
       // Keep the fitted CPU images for the return trip. Drop slots used only by the flight.
       if (inventory && inventoryFlat) ensure(inventory);
     },
@@ -756,9 +781,11 @@ export function createSolidShelf(stage:HTMLElement, pixels?:Uint16Array) {
       rimGeometry.dispose();spineMaterial.dispose();
       stock.geometry.dispose();stock.dispose();molding?.dispose();engraving.dispose();stockPrint.dispose();stockFaces.dispose();
       environment.dispose();emptyCover.dispose();
-      plateMaterial.dispose();
       surface.dispose();surfaceMap.dispose();tabletop.geometry.dispose();mat.dispose();
-      gl.dispose();canvas.remove();
+      gl.dispose();
+      // This canvas will never be reused. Release its driver allocations now.
+      gl.forceContextLoss();
+      canvas.remove();
     }
   };
 }

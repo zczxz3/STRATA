@@ -80,7 +80,7 @@ html[data-page=sources] .online-panel {margin-top:clamp(18px,3vh,34px);border:0;
 .sources-page .online-panel .online-account button {min-height:34px;padding:4px 10px}
 .sources-page .online-results .online-song {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:8px}
 .song-actions {display:grid;gap:5px;justify-items:end}
-.song-actions summary,.caption-options summary,.sheet-options summary,.spectrum-disclosure summary {width:fit-content;font-size:13px;color:var(--field-muted);cursor:pointer;padding:8px 3px}
+.song-actions summary,.caption-options summary,.sheet-options summary,.meter-disclosure summary {width:fit-content;font-size:13px;color:var(--field-muted);cursor:pointer;padding:8px 3px}
 .song-actions[open] button {display:block;margin:5px 0 0 auto}
 .sources-page .online-song>button {min-width:46px}
 .music-deck .seek-keys #toggle {border-radius:50%}
@@ -89,8 +89,7 @@ html[data-page=sources] .online-panel {margin-top:clamp(18px,3vh,34px);border:0;
 .music-deck .seek-keys .action-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .music-deck .seek-keys svg {width:20px;height:20px}
 .music-deck .console .seek-keys #toggle svg {width:23px;height:23px}
-.music-deck .spectrum-disclosure summary {font-weight:500}
-.music-deck .spectrum-disclosure .spectrum-title {display:none}
+.music-deck .meter-disclosure summary {font-weight:500}
 .music-deck .deck-foot:has(#retry-desktop[hidden]):has(#source-format[hidden]) {display:none}
 .caption-options>div {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:6px}
 #caption-sheet .caption-tools {align-items:baseline;flex-wrap:wrap}

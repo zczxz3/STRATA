@@ -157,7 +157,15 @@ export function mountFlatShelf(root:HTMLElement, select:(c:number,r?:number)=>vo
     if(performance.now()-lastWheel<160)return;
     step(delta>0?'ArrowRight':'ArrowLeft');lastWheel=performance.now();
   },{passive:false});
-  return {show,step,list,focusSelected,focusPreview:()=>inspect.focus({preventScroll:true}),hide(){
+  function visibleCovers() {
+    const covers=new Map<ShelfAlbum,HTMLImageElement>();
+    for(const [index,{button}] of tiles) {
+      const image=button.querySelector('img');
+      if(image?.naturalWidth)covers.set(items[index].album,image);
+    }
+    return covers;
+  }
+  return {show,step,list,visibleCovers,focusSelected,focusPreview:()=>inspect.focus({preventScroll:true}),hide(){
     filterField.hidden=layoutField.hidden=true;
     clearTiles();items=[];catalog=undefined;reading=false;list.replaceChildren();drag=undefined;
   }};

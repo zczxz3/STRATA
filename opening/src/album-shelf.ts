@@ -40,6 +40,7 @@ export function mountShelf(stage:HTMLElement, select:(column:number,row?:number)
   let lastTap:{key:string;time:number; point:Point}|null=null, timer=0;
   const accessible=new Map<string,{button:HTMLButtonElement;poly?:Point[]}>();
   let mapX=NaN, mapY=NaN;
+  let surroundReveal=-1;
   let buttonsDirty=true;
   let lastLine:{pin:Point;end:Point;reveal:number;portrait:boolean}|undefined;
   let frozen=false;
@@ -130,7 +131,7 @@ export function mountShelf(stage:HTMLElement, select:(column:number,row?:number)
     if (!shown || !room || !width || !height || !columns.length) { previous=undefined; return; }
     // Start from the pose on screen. Time asleep between gestures is not part of the return.
     const dt=previous===undefined ? 0 : Math.max(0,(now-previous)/1000); previous=now;
-    const stageRect=tracking && label ? stage.getBoundingClientRect() : null;
+    const stageRect=tracking?.offsetWidth && label ? stage.getBoundingClientRect() : null;
     const labelRect=stageRect ? label.getBoundingClientRect() : null;
     let moving=false;
     function step(s:ReturnType<typeof spring>,target:number,rate:number) {
@@ -146,7 +147,7 @@ export function mountShelf(stage:HTMLElement, select:(column:number,row?:number)
     const lift=smooth(clamp(travel/liftTime)),reveal=smooth(clamp((travel-liftTime)/revealTime));
     step(hover,(hoverTarget && !open && !gesture) ? 1 : 0,18);
     if (hoverTarget) { step(hoverC,hoverTarget.column,19); step(hoverR,hoverTarget.row,19); }
-    if(rackMap && (mapX!==col.value || mapY!==slot.value)){
+    if(rackMap && mapWidth && mapHeight && (mapX!==col.value || mapY!==slot.value)){
       drawRackMap(rackMap,columns,col.value,slot.value,colTarget,rowTarget);
       mapX=col.value; mapY=slot.value;
     }
@@ -164,10 +165,13 @@ export function mountShelf(stage:HTMLElement, select:(column:number,row?:number)
     if (buttonsDirty || (!moving && travel===target && !gesture?.axis)) {
       syncButtons(); buttonsDirty=false;
     }
+    if (surroundReveal!==reveal) {
+      stage.parentElement!.style.setProperty('--rack-surround',String(1-reveal));
+      surroundReveal=reveal;
+    }
     if (tracking && stageRect && labelRect) {
       const end:Point=[frame.portrait ? labelRect.right-stageRect.left+8 : labelRect.left-stageRect.left-10,
         labelRect.top-stageRect.top+labelRect.height/2];
-      if(lastLine?.reveal!==reveal) stage.parentElement!.style.setProperty('--rack-surround',String(1-reveal));
       if (!lastLine || lastLine.reveal!==reveal || lastLine.portrait!==frame.portrait ||
           frame.anchor[0]!==lastLine.pin[0] || frame.anchor[1]!==lastLine.pin[1] ||
           end[0]!==lastLine.end[0] || end[1]!==lastLine.end[1]) {

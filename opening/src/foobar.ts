@@ -140,9 +140,3 @@ export class FoobarSession {
     document.removeEventListener('visibilitychange',this.visibilityChanged);
   }
 }
-
-export async function readDesktopAudio(id: string, signal: AbortSignal, bufferedOnly: boolean) {
-  const response=await bridgeFetch('audio?id=' + id + (bufferedOnly?'&buffered=1':''), { signal });
-  if(bufferedOnly && response.status===204)return null;
-  return response.arrayBuffer();
-}
